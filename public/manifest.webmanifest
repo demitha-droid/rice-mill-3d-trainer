@@ -1,0 +1,19 @@
+{
+  "name": "Super 1000 · 3D Rice Mill Trainer",
+  "short_name": "Mill 3D Trainer",
+  "description": "Offline interactive 3D operator training simulator for 1000 kg/h combined automatic rice mills.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e7ecef",
+  "theme_color": "#0e9a98",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

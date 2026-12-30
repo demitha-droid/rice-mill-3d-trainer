@@ -1,0 +1,70 @@
+/* Design tokens — Bright Industrial Workshop Studio */
+:root {
+  /* Palette */
+  --bg-studio: #e7ecef;
+  --bg-surface: rgba(252, 253, 253, 0.97);
+  --bg-surface-solid: #fcfdfd;
+  --bg-elevated: #f3f6f7;
+  --bg-sunken: #dce3e7;
+  --bg-led: #15191b;
+
+  /* Machine-matched brand colors */
+  --brand-teal: #0e9a98;
+  --brand-teal-dark: #0a7472;
+  --brand-teal-soft: rgba(14, 154, 152, 0.12);
+  --accent-brass: #b89854;
+  --accent-brass-soft: rgba(184, 152, 84, 0.16);
+
+  /* Industrial status colors */
+  --ok-green: #158f55;
+  --ok-green-soft: rgba(21, 143, 85, 0.12);
+  --caution-amber: #c97f0e;
+  --caution-amber-soft: rgba(201, 127, 14, 0.14);
+  --safety-red: #d43728;
+  --safety-red-soft: rgba(212, 55, 40, 0.12);
+  --led-red: #ff3e33;
+  --led-amber: #ffb020;
+  --led-green: #2fe07d;
+
+  /* Text hierarchy */
+  --text-primary: #172024;
+  --text-secondary: #43535b;
+  --text-muted: #65767f;
+  --text-on-brand: #ffffff;
+
+  /* Hairlines & shadows */
+  --border-subtle: rgba(23, 32, 36, 0.1);
+  --border-strong: rgba(23, 32, 36, 0.18);
+  --shadow-sm: 0 2px 8px rgba(15, 28, 34, 0.08);
+  --shadow-md: 0 8px 24px rgba(15, 28, 34, 0.12);
+  --shadow-lg: 0 14px 40px rgba(15, 28, 34, 0.16);
+
+  /* Offline-safe font stacks (Android native Sinhala & Tamil support) */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Sinhala',
+    'Iskoola Pota', 'Noto Sans Tamil', 'Latha', 'Nirmala UI', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Roboto Mono', Menlo, Consolas, monospace;
+
+  /* Spacing & radii */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  /* Layout measurements */
+  --topbar-h: 52px;
+  --bottomnav-h: 62px;
+  --sidepanel-w: 390px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* Z-layers */
+  --z-canvas: 1;
+  --z-overlay: 10;
+  --z-sheet: 20;
+  --z-nav: 30;
+  --z-topbar: 40;
+  --z-modal: 50;
+}
