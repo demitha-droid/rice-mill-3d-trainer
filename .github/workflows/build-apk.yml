@@ -34,12 +34,61 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build unsigned Release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../super1000-rice-mill-trainer.apk
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Zipalign & Sign Release APK (v1 + v2 + v3)
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          echo "Using build-tools: $BUILD_TOOLS"
+
+          KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          else
+            echo "::warning::RELEASE_KEYSTORE_B64 secret missing, generating temporary release key"
+            KEYSTORE_PASS="super1000release"
+            KEY_PASS="super1000release"
+            KEY_ALIAS="super1000"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$KEYSTORE_PASS" \
+              -alias "$KEY_ALIAS" \
+              -keypass "$KEY_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Super 1000 Mill Trainer, O=Training Twin, C=LK"
+          fi
+
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED_APK="$RUNNER_TEMP/app-release-aligned.apk"
+          FINAL_APK="super1000-rice-mill-trainer.apk"
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-pass "pass:$KEYSTORE_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$FINAL_APK" \
+            "$ALIGNED_APK"
+
+          echo "=== Verifying signed Release APK ==="
+          "$BUILD_TOOLS/apksigner" verify --verbose "$FINAL_APK"
+          "$BUILD_TOOLS/aapt2" dump badging "$FINAL_APK" | head -n 12
+          "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$FINAL_APK" | grep -E "debuggable|testOnly|targetSdkVersion|minSdkVersion" || true
+          rm -f "$KEYSTORE_PATH"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -47,12 +96,14 @@ jobs:
           name: super1000-rice-mill-trainer-apk
           path: super1000-rice-mill-trainer.apk
 
-      - name: Publish GitHub Release with direct APK download
+      - name: Publish GitHub Release v1.0.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: Super 1000 3D Rice Mill Trainer v1.0.0
+          tag_name: v1.0.1
+          name: Super 1000 3D Rice Mill Trainer v1.0.1 (Signed Release)
           body: |
-            Standalone offline Android APK for the **Super 1000 Automatic Rice Mill 3D Trainer** (English, Sinhala, Tamil).
-            Download `super1000-rice-mill-trainer.apk` directly onto your Android phone and install it.
+            Properly **signed Release APK** (`v1 + v2 + v3` signature schemes, non-debuggable, `targetSdkVersion 35`, zipaligned) for broad Android 7.0 – 16 compatibility.
+
+            - If you tried installing `v1.0.0`, delete the old download first and install this `v1.0.1` APK.
+            - 100% offline — English, Sinhala (`සිංහල`), and Tamil (`தமிழ்`).
           files: super1000-rice-mill-trainer.apk
