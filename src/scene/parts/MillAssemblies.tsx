@@ -1,25 +1,192 @@
 import { Html } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { STAGES } from '../../data/machineSpec';
 import { useTrainerStore } from '../../store/useTrainerStore';
 import type { StageId } from '../../types';
 import {
+  createArchPedestalGeo,
+  createBeltGuardGeo,
+  createBeveledBoxGeo,
+  createCorrugatedHoseGeo,
+  createHelixSpringGeo,
+  createHuskerHousingGeo,
+  createPipeGeo,
+} from '../geometry';
+import {
+  createBrushedMetalTexture,
+  createDirectionScaleTexture,
   createEmeryTexture,
+  createGrainWindowTexture,
   createLowFlowTexture,
   createNameplateTexture,
   createNumberDecalTexture,
+  createPowderCoatBump,
+  createRubberBumpTexture,
   createScreenTexture,
+  createWarningDecalTexture,
+  drawLedMeter,
 } from '../textures';
 
-const TEAL = '#0e9a98';
-const TEAL_DARK = '#0a7472';
-const OFFWHITE = '#eff2f2';
-const STEEL = '#b9c4c9';
-const DARK_IRON = '#283236';
-const RUBBER = '#222629';
-const SPRING_BLUE = '#1d69c4';
+const TEAL = '#0b9391';
+const TEAL_DARK = '#076b69';
+const OFFWHITE = '#eef1f0';
+const STEEL = '#cbd4d8';
+const DARK_IRON = '#263034';
+const MOTOR_BLUE = '#1e4254';
+const RUBBER = '#1f2326';
+const SPRING_BLUE = '#1c63c9';
+const BOLT_ZINC = '#c2bc9d';
+const HOSE_GREEN = '#1d9e59';
+
+interface SharedMaps {
+  coatBump: THREE.CanvasTexture;
+  brushed: THREE.CanvasTexture;
+  rubberBump: THREE.CanvasTexture;
+  warningDecal: THREE.CanvasTexture;
+  scaleDecal: THREE.CanvasTexture;
+  grainWin: THREE.CanvasTexture;
+}
+
+/** Shared PBR material props for glossy powder-coated teal/white metal */
+function useShellProps(id: StageId) {
+  const viewStyle = useTrainerStore((s) => s.viewStyle);
+  const selectedStage = useTrainerStore((s) => s.selectedStage);
+  const mode = useTrainerStore((s) => s.mode);
+  const isCutaway = viewStyle === 'cutaway';
+  const isHighlighted = mode === 'explore' && selectedStage === id;
+
+  return {
+    isCutaway,
+    transparent: isCutaway,
+    opacity: isCutaway ? 0.22 : 1,
+    depthWrite: !isCutaway,
+    emissive: isHighlighted ? '#0b9391' : '#000000',
+    emissiveIntensity: isHighlighted ? 0.14 : 0,
+  };
+}
+
+/** Industrial spoked chrome handwheel with central hub nut and spinning black grip */
+function SpokedHandwheel({
+  position,
+  radius = 0.11,
+  rotationZ = 0,
+  wheelRef,
+}: {
+  position: [number, number, number];
+  radius?: number;
+  rotationZ?: number;
+  wheelRef?: React.RefObject<THREE.Group | null>;
+}) {
+  return (
+    <group ref={wheelRef} position={position} rotation={[0, 0, rotationZ]}>
+      <mesh castShadow>
+        <torusGeometry args={[radius, radius * 0.135, 12, 28]} />
+        <meshStandardMaterial color="#d8e0e4" roughness={0.18} metalness={0.92} />
+      </mesh>
+      {[0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].map((ang, i) => (
+        <mesh
+          key={i}
+          position={[Math.cos(ang) * radius * 0.48, Math.sin(ang) * radius * 0.48, 0]}
+          rotation={[0, 0, ang]}
+          castShadow
+        >
+          <boxGeometry args={[radius * 0.94, radius * 0.13, radius * 0.13]} />
+          <meshStandardMaterial color="#cfd7dc" roughness={0.22} metalness={0.9} />
+        </mesh>
+      ))}
+      {/* Center chrome boss & brass lock nut */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[radius * 0.24, radius * 0.27, radius * 0.36, 16]} />
+        <meshStandardMaterial color="#bcc6cb" roughness={0.24} metalness={0.88} />
+      </mesh>
+      <mesh position={[0, 0, radius * 0.22]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[radius * 0.12, radius * 0.12, radius * 0.14, 6]} />
+        <meshStandardMaterial color={BOLT_ZINC} roughness={0.32} metalness={0.82} />
+      </mesh>
+      {/* Offset spinning handle knob */}
+      <mesh position={[radius, 0, radius * 0.34]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[radius * 0.11, radius * 0.095, radius * 0.56, 12]} />
+        <meshStandardMaterial color="#1d2224" roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Realistic finned 3-phase industrial electric motor with junction box & feet */
+function FinnedMotor({
+  position,
+  rotation = [0, 0, Math.PI / 2],
+  radius = 0.18,
+  length = 0.46,
+}: {
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  radius?: number;
+  length?: number;
+}) {
+  const finCount = 8;
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Stator body */}
+      <mesh castShadow receiveShadow>
+        <cylinderGeometry args={[radius, radius, length, 24]} />
+        <meshStandardMaterial color={MOTOR_BLUE} roughness={0.36} metalness={0.62} />
+      </mesh>
+      {/* Cooling fins */}
+      {Array.from({ length: finCount }).map((_, i) => (
+        <mesh key={i} position={[0, (i / (finCount - 1) - 0.5) * (length * 0.72), 0]} castShadow>
+          <cylinderGeometry args={[radius * 1.11, radius * 1.11, 0.014, 24]} />
+          <meshStandardMaterial color={MOTOR_BLUE} roughness={0.38} metalness={0.64} />
+        </mesh>
+      ))}
+      {/* End bells */}
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[0, s * length * 0.52, 0]} castShadow>
+          <cylinderGeometry args={[radius * 0.94, radius * 0.76, length * 0.16, 20]} />
+          <meshStandardMaterial color="#1a3745" roughness={0.38} metalness={0.62} />
+        </mesh>
+      ))}
+      {/* Terminal junction box */}
+      <mesh position={[radius * 1.05, 0, 0]} castShadow>
+        <boxGeometry args={[radius * 0.52, length * 0.34, radius * 0.62]} />
+        <meshStandardMaterial color="#16313e" roughness={0.4} metalness={0.58} />
+      </mesh>
+      {/* Drive pulley stub */}
+      <mesh position={[0, length * 0.66, 0]}>
+        <cylinderGeometry args={[radius * 0.38, radius * 0.38, length * 0.14, 18]} />
+        <meshStandardMaterial color="#8f9ca2" roughness={0.3} metalness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Small hex bolt head with washer */
+function HexBolt({
+  position,
+  rotation = [Math.PI / 2, 0, 0],
+  scale = 1,
+  color = BOLT_ZINC,
+}: {
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: number;
+  color?: string;
+}) {
+  return (
+    <group position={position} rotation={rotation} scale={scale}>
+      <mesh>
+        <cylinderGeometry args={[0.022, 0.022, 0.008, 12]} />
+        <meshStandardMaterial color="#9ea8ad" roughness={0.3} metalness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.011, 0]}>
+        <cylinderGeometry args={[0.015, 0.015, 0.016, 6]} />
+        <meshStandardMaterial color={color} roughness={0.28} metalness={0.86} />
+      </mesh>
+    </group>
+  );
+}
 
 interface StageWrapperProps {
   id: StageId;
@@ -40,11 +207,8 @@ function StageWrapper({ id, children, onSelect }: StageWrapperProps) {
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;
-    if (viewStyle === 'exploded') {
-      targetVec.set(...stage.explodeOffset);
-    } else {
-      targetVec.set(0, 0, 0);
-    }
+    if (viewStyle === 'exploded') targetVec.set(...stage.explodeOffset);
+    else targetVec.set(0, 0, 0);
     groupRef.current.position.lerp(targetVec, Math.min(1, delta * 5.5));
   });
 
@@ -62,7 +226,6 @@ function StageWrapper({ id, children, onSelect }: StageWrapperProps) {
         <Html
           position={stage.pinPos}
           center
-          distanceFactor={9}
           zIndexRange={[1, 8]}
           style={{ pointerEvents: 'auto' }}
         >
@@ -83,26 +246,14 @@ function StageWrapper({ id, children, onSelect }: StageWrapperProps) {
   );
 }
 
-/** Shared hook computing smooth opacity/highlight for shells in cutaway mode */
-function useShellProps(id: StageId) {
-  const viewStyle = useTrainerStore((s) => s.viewStyle);
-  const selectedStage = useTrainerStore((s) => s.selectedStage);
-  const mode = useTrainerStore((s) => s.mode);
-  const isCutaway = viewStyle === 'cutaway';
-  const isHighlighted = mode === 'explore' && selectedStage === id;
-
-  return {
-    isCutaway,
-    transparent: isCutaway,
-    opacity: isCutaway ? 0.24 : 1,
-    depthWrite: !isCutaway,
-    emissive: isHighlighted ? '#0e9a98' : '#000000',
-    emissiveIntensity: isHighlighted ? 0.14 : 0,
-  };
-}
-
 /** Stage 1: Feed Hopper & Single Bucket Elevator */
-function IntakeAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
+function IntakeAssembly({
+  onSelect,
+  maps,
+}: {
+  onSelect: (id: StageId) => void;
+  maps: SharedMaps;
+}) {
   const shell = useShellProps('intake');
   const motors = useTrainerStore((s) => s.motors);
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
@@ -110,85 +261,127 @@ function IntakeAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
   const cupsRef = useRef<THREE.Group>(null);
   const gateRef = useRef<THREE.Mesh>(null);
   const decal1 = useMemo(() => createNumberDecalTexture(1), []);
+  const shaftGeo = useMemo(() => createBeveledBoxGeo(0.36, 3.16, 0.44, 0.03, 0.014), []);
+  const topChuteGeo = useMemo(
+    () =>
+      createPipeGeo(
+        [
+          new THREE.Vector3(1.85, 3.2, -0.35),
+          new THREE.Vector3(1.52, 3.04, -0.38),
+          new THREE.Vector3(1.18, 2.94, -0.45),
+        ],
+        0.095,
+        20
+      ),
+    []
+  );
 
   const running = !emergencyStop && motors.elevators;
 
   useFrame((_, delta) => {
     if (cupsRef.current && running) {
       cupsRef.current.children.forEach((child, i) => {
-        const speed = 0.95;
-        let y = child.position.y + delta * speed;
-        if (y > 2.95) y = 0.35;
+        let y = child.position.y + delta * 0.95;
+        if (y > 3.0) y = 0.35;
         child.position.y = y;
-        child.position.z = i % 2 === 0 ? 0.08 : -0.08;
+        child.position.z = i % 2 === 0 ? 0.09 : -0.09;
       });
     }
     if (gateRef.current) {
-      const targetX = 2.02 + (feedGatePct / 100) * 0.24;
+      const targetX = 2.04 + (feedGatePct / 100) * 0.24;
       gateRef.current.position.x = THREE.MathUtils.lerp(gateRef.current.position.x, targetX, delta * 8);
     }
   });
 
   return (
     <StageWrapper id="intake" onSelect={onSelect}>
-      {/* Steel base skid under elevator */}
-      <mesh position={[2.0, 0.08, -0.25]} castShadow receiveShadow>
-        <boxGeometry args={[0.95, 0.16, 1.05]} />
-        <meshStandardMaterial color={DARK_IRON} roughness={0.65} metalness={0.45} />
+      {/* Bolted heavy steel base skid */}
+      <mesh position={[2.02, 0.07, -0.22]} castShadow receiveShadow>
+        <boxGeometry args={[0.98, 0.14, 1.08]} />
+        <meshStandardMaterial color={DARK_IRON} roughness={0.6} metalness={0.55} />
+      </mesh>
+      {[
+        [1.62, 0.145, 0.24],
+        [2.42, 0.145, 0.24],
+        [1.62, 0.145, -0.68],
+        [2.42, 0.145, -0.68],
+      ].map((p, i) => (
+        <HexBolt key={i} position={p as [number, number, number]} rotation={[0, 0, 0]} scale={1.15} />
+      ))}
+
+      {/* Flared hopper funnel with rolled lip */}
+      <mesh position={[2.24, 0.56, 0.1]} rotation={[0, Math.PI / 4, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.52, 0.17, 0.62, 4]} />
+        <meshPhysicalMaterial
+          color={TEAL}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.34}
+          metalness={0.18}
+          clearcoat={0.35}
+          clearcoatRoughness={0.28}
+          {...shell}
+        />
+      </mesh>
+      {/* Rolled rim trim on hopper */}
+      <mesh position={[2.24, 0.87, 0.1]} rotation={[Math.PI / 2, 0, 0]}>
+        <boxGeometry args={[0.76, 0.76, 0.036]} />
+        <meshStandardMaterial color={TEAL_DARK} roughness={0.36} metalness={0.25} {...shell} />
       </mesh>
 
-      {/* Feed hopper funnel */}
-      <mesh position={[2.22, 0.56, 0.1]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.48, 0.16, 0.62, 4]} />
-        <meshStandardMaterial color={TEAL} roughness={0.38} metalness={0.18} {...shell} />
+      {/* Sliding feed gate handle & plate */}
+      <mesh ref={gateRef} position={[2.16, 0.36, 0.1]} castShadow>
+        <boxGeometry args={[0.38, 0.028, 0.36]} />
+        <meshStandardMaterial color="#e0a92b" roughness={0.36} metalness={0.45} />
       </mesh>
 
-      {/* Sliding feed gate plate */}
-      <mesh ref={gateRef} position={[2.16, 0.38, 0.1]} castShadow>
-        <boxGeometry args={[0.36, 0.03, 0.36]} />
-        <meshStandardMaterial color="#e0a92b" roughness={0.4} metalness={0.35} />
+      {/* Beveled vertical bucket elevator shaft + flange ribs */}
+      <mesh geometry={shaftGeo} position={[1.85, 1.72, -0.35]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          color={TEAL}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.34}
+          metalness={0.2}
+          clearcoat={0.32}
+          {...shell}
+        />
       </mesh>
+      {[0.75, 1.55, 2.35, 3.05].map((y) => (
+        <mesh key={y} position={[1.85, y, -0.35]} castShadow>
+          <boxGeometry args={[0.41, 0.032, 0.49]} />
+          <meshStandardMaterial color={TEAL_DARK} roughness={0.38} metalness={0.32} {...shell} />
+        </mesh>
+      ))}
 
-      {/* Vertical bucket elevator shaft */}
-      <mesh position={[1.85, 1.72, -0.35]} castShadow receiveShadow>
-        <boxGeometry args={[0.34, 3.15, 0.42]} />
-        <meshStandardMaterial color={TEAL} roughness={0.42} metalness={0.18} {...shell} />
+      {/* Elevator rounded head housing & motor */}
+      <mesh position={[1.85, 3.3, -0.35]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.25, 0.25, 0.42, 24]} />
+        <meshPhysicalMaterial color={TEAL_DARK} roughness={0.34} metalness={0.28} clearcoat={0.3} {...shell} />
       </mesh>
+      <FinnedMotor position={[1.52, 3.28, -0.35]} radius={0.12} length={0.28} />
 
-      {/* Elevator head housing */}
-      <mesh position={[1.85, 3.3, -0.35]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.24, 0.24, 0.36, 18]} />
-        <meshStandardMaterial color={TEAL_DARK} roughness={0.4} metalness={0.25} {...shell} />
-      </mesh>
-
-      {/* Elevator drive motor */}
-      <mesh position={[1.55, 3.28, -0.35]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.13, 0.13, 0.28, 16]} />
-        <meshStandardMaterial color="#2f4b57" roughness={0.45} metalness={0.55} />
-      </mesh>
-
-      {/* Internal belt & moving cups */}
-      <mesh position={[1.85, 1.72, -0.35]}>
-        <boxGeometry args={[0.04, 2.95, 0.12]} />
-        <meshStandardMaterial color={RUBBER} roughness={0.8} />
+      {/* Internal belt & cups (seen in X-Ray!) */}
+      <mesh position={[1.85, 1.74, -0.35]}>
+        <boxGeometry args={[0.045, 2.95, 0.14]} />
+        <meshStandardMaterial color={RUBBER} roughness={0.85} />
       </mesh>
       <group ref={cupsRef} position={[1.85, 0, -0.35]}>
         {Array.from({ length: 8 }).map((_, i) => (
-          <mesh key={i} position={[0, 0.38 + i * 0.34, i % 2 === 0 ? 0.08 : -0.08]}>
-            <boxGeometry args={[0.18, 0.11, 0.11]} />
-            <meshStandardMaterial color="#d9a53d" roughness={0.35} metalness={0.45} />
+          <mesh key={i} position={[0, 0.38 + i * 0.34, i % 2 === 0 ? 0.09 : -0.09]}>
+            <boxGeometry args={[0.19, 0.1, 0.11]} />
+            <meshStandardMaterial color="#e0a92b" roughness={0.32} metalness={0.5} />
           </mesh>
         ))}
       </group>
 
-      {/* Cross chute from elevator top into Stage 2 cleaner */}
-      <mesh position={[1.45, 3.05, -0.45]} rotation={[0, 0, 0.42]} castShadow>
-        <boxGeometry args={[0.85, 0.18, 0.22]} />
-        <meshStandardMaterial color={STEEL} roughness={0.3} metalness={0.7} />
+      {/* Brushed stainless curved chute into cleaner */}
+      <mesh geometry={topChuteGeo} castShadow>
+        <meshStandardMaterial map={maps.brushed} color={STEEL} roughness={0.22} metalness={0.9} />
       </mesh>
 
       {/* Number decal */}
-      <mesh position={[1.85, 1.5, -0.13]}>
+      <mesh position={[1.85, 1.25, -0.12]}>
         <planeGeometry args={[0.22, 0.22]} />
         <meshBasicMaterial map={decal1} transparent />
       </mesh>
@@ -196,97 +389,167 @@ function IntakeAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
   );
 }
 
-/** Stage 2: Pre-Cleaner & Suction Destoner Tower */
-function CleanerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
+/** Stage 2: Pre-Cleaner & Suction Destoner Tower (Photo 2 tall white unit + twin chrome curved chutes!) */
+function CleanerAssembly({
+  onSelect,
+  maps,
+}: {
+  onSelect: (id: StageId) => void;
+  maps: SharedMaps;
+}) {
   const shell = useShellProps('cleaner');
   const motors = useTrainerStore((s) => s.motors);
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
   const sieveRef = useRef<THREE.Mesh>(null);
   const decal2 = useMemo(() => createNumberDecalTexture(2), []);
+  const cabinetGeo = useMemo(() => createBeveledBoxGeo(0.88, 1.48, 0.74, 0.035, 0.016), []);
+  const twinPipeLeftGeo = useMemo(
+    () =>
+      createPipeGeo(
+        [
+          new THREE.Vector3(0.86, 2.75, -0.04),
+          new THREE.Vector3(0.86, 2.42, 0.14),
+          new THREE.Vector3(0.84, 2.15, 0.28),
+          new THREE.Vector3(0.84, 1.94, 0.28),
+        ],
+        0.056,
+        24
+      ),
+    []
+  );
+  const twinPipeRightGeo = useMemo(
+    () =>
+      createPipeGeo(
+        [
+          new THREE.Vector3(1.01, 2.75, -0.04),
+          new THREE.Vector3(1.01, 2.42, 0.14),
+          new THREE.Vector3(0.99, 2.15, 0.28),
+          new THREE.Vector3(0.99, 1.94, 0.28),
+        ],
+        0.056,
+        24
+      ),
+    []
+  );
   const running = !emergencyStop && motors.destoner;
 
   useFrame(({ clock }) => {
     if (sieveRef.current && running) {
-      sieveRef.current.position.x = 0.95 + Math.sin(clock.elapsedTime * 28) * 0.025;
+      sieveRef.current.position.x = 0.94 + Math.sin(clock.elapsedTime * 28) * 0.024;
     }
   });
 
   return (
     <StageWrapper id="cleaner" onSelect={onSelect}>
-      {/* Supporting steel legs */}
-      {[-0.35, 0.35].map((dx) => (
-        <mesh key={dx} position={[0.95 + dx, 0.95, -0.58]} castShadow receiveShadow>
-          <boxGeometry args={[0.08, 1.9, 0.08]} />
-          <meshStandardMaterial color={DARK_IRON} roughness={0.55} metalness={0.45} />
+      {/* Steel supporting legs with gusset braces */}
+      {[-0.36, 0.36].map((dx) => (
+        <mesh key={dx} position={[0.94 + dx, 0.96, -0.58]} castShadow receiveShadow>
+          <boxGeometry args={[0.085, 1.92, 0.085]} />
+          <meshStandardMaterial color={DARK_IRON} roughness={0.55} metalness={0.55} />
         </mesh>
       ))}
 
-      {/* Main white destoner tower cabinet (matches photo rear white unit) */}
-      <mesh position={[0.95, 2.42, -0.45]} castShadow receiveShadow>
-        <boxGeometry args={[0.92, 1.35, 0.72]} />
-        <meshStandardMaterial color={OFFWHITE} roughness={0.42} metalness={0.12} {...shell} />
+      {/* Tall white beveled destoner tower cabinet */}
+      <mesh geometry={cabinetGeo} position={[0.94, 2.48, -0.45]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          color={OFFWHITE}
+          bumpMap={maps.coatBump}
+          bumpScale={0.003}
+          roughness={0.34}
+          metalness={0.1}
+          clearcoat={0.28}
+          {...shell}
+        />
+      </mesh>
+      {/* Rear teal cyclone cylinder peeking behind cleaner (seen in Photo 2!) */}
+      <mesh position={[1.38, 2.48, -0.78]} castShadow>
+        <cylinderGeometry args={[0.26, 0.26, 1.15, 22]} />
+        <meshPhysicalMaterial color={OFFWHITE} roughness={0.36} metalness={0.15} clearcoat={0.22} {...shell} />
+      </mesh>
+      {/* Blue horizontal overhead duct (distinctive accent in Photo 2 background!) */}
+      <mesh position={[-0.35, 3.06, -0.92]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.14, 0.14, 2.3, 18]} />
+        <meshStandardMaterial color="#1f6ca6" roughness={0.36} metalness={0.32} {...shell} />
       </mesh>
 
-      {/* Teal crown hood */}
-      <mesh position={[0.95, 3.16, -0.45]} castShadow>
-        <boxGeometry args={[0.98, 0.16, 0.78]} />
-        <meshStandardMaterial color={TEAL} roughness={0.38} metalness={0.2} {...shell} />
+      {/* Teal crown cap */}
+      <mesh position={[0.94, 3.26, -0.45]} castShadow>
+        <boxGeometry args={[0.96, 0.12, 0.8]} />
+        <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.2} clearcoat={0.3} {...shell} />
       </mesh>
 
-      {/* Internal oscillating sieve & ribbed stone deck */}
-      <mesh ref={sieveRef} position={[0.95, 2.55, -0.45]} rotation={[0, 0, -0.16]}>
-        <boxGeometry args={[0.76, 0.06, 0.56]} />
-        <meshStandardMaterial color="#8fa0a8" roughness={0.4} metalness={0.65} />
-      </mesh>
-      <mesh position={[0.95, 2.16, -0.45]} rotation={[0, 0, 0.14]}>
-        <boxGeometry args={[0.74, 0.06, 0.54]} />
-        <meshStandardMaterial color="#d98a12" roughness={0.45} metalness={0.3} />
-      </mesh>
-
-      {/* Twin inspection slots on front face */}
+      {/* Twin vertical recessed sight-glass windows (exact match to Photo 2!) */}
       {[-0.18, 0.18].map((dx) => (
-        <mesh key={dx} position={[0.95 + dx, 2.4, -0.08]}>
-          <boxGeometry args={[0.2, 0.42, 0.02]} />
-          <meshStandardMaterial color="#a8c2cc" roughness={0.15} metalness={0.2} transparent opacity={0.55} />
-        </mesh>
+        <group key={dx} position={[0.94 + dx, 2.18, -0.072]}>
+          <mesh>
+            <boxGeometry args={[0.2, 0.44, 0.025]} />
+            <meshStandardMaterial color="#b7c1c5" roughness={0.35} metalness={0.6} />
+          </mesh>
+          <mesh position={[0, 0, 0.012]}>
+            <planeGeometry args={[0.16, 0.39]} />
+            <meshStandardMaterial map={maps.grainWin} roughness={0.2} metalness={0.15} />
+          </mesh>
+        </group>
       ))}
 
-      {/* Twin brushed stainless steel chutes dropping into husker hopper (distinctive feature in photo 2!) */}
-      {[-0.08, 0.08].map((dx) => (
-        <mesh
-          key={dx}
-          position={[0.95 + dx, 1.98, 0.16]}
-          rotation={[0.45, 0, 0]}
-          castShadow
-        >
-          <cylinderGeometry args={[0.06, 0.06, 0.78, 12]} />
-          <meshStandardMaterial color="#cfd7db" roughness={0.22} metalness={0.85} />
-        </mesh>
-      ))}
-
-      {/* Stone discharge chute (rear-right small spout) */}
-      <mesh position={[1.45, 1.95, -0.58]} rotation={[0, 0, -0.6]} castShadow>
-        <boxGeometry args={[0.38, 0.12, 0.16]} />
-        <meshStandardMaterial color="#59656b" roughness={0.5} metalness={0.5} />
+      {/* Warning decal on front tower */}
+      <mesh position={[0.94, 2.75, -0.068]}>
+        <planeGeometry args={[0.19, 0.22]} />
+        <meshBasicMaterial map={maps.warningDecal} />
       </mesh>
 
-      {/* Destoner motor */}
-      <mesh position={[0.95, 2.95, -0.92]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.14, 0.14, 0.28, 16]} />
-        <meshStandardMaterial color="#2f4b57" roughness={0.45} metalness={0.55} />
+      {/* Twin polished stainless-steel curved chutes into white splitter box above husker */}
+      <mesh geometry={twinPipeLeftGeo} castShadow>
+        <meshStandardMaterial map={maps.brushed} color="#dce3e7" roughness={0.16} metalness={0.94} />
+      </mesh>
+      <mesh geometry={twinPipeRightGeo} castShadow>
+        <meshStandardMaterial map={maps.brushed} color="#dce3e7" roughness={0.16} metalness={0.94} />
+      </mesh>
+      {/* Splitter distribution box directly over husker hopper */}
+      <mesh position={[0.92, 1.98, 0.28]} castShadow>
+        <boxGeometry args={[0.38, 0.26, 0.26]} />
+        <meshPhysicalMaterial color={OFFWHITE} roughness={0.36} metalness={0.14} clearcoat={0.25} {...shell} />
+      </mesh>
+      {/* Pipe clamp collar */}
+      <mesh position={[0.92, 2.12, 0.28]}>
+        <boxGeometry args={[0.3, 0.04, 0.16]} />
+        <meshStandardMaterial color="#2b3538" roughness={0.45} metalness={0.65} />
       </mesh>
 
-      {/* Number decal */}
-      <mesh position={[0.95, 2.86, -0.08]}>
-        <planeGeometry args={[0.22, 0.22]} />
+      {/* Internal oscillating sieve & brass ribbed stone deck */}
+      <mesh ref={sieveRef} position={[0.94, 2.55, -0.45]} rotation={[0, 0, -0.16]}>
+        <boxGeometry args={[0.74, 0.055, 0.56]} />
+        <meshStandardMaterial color="#96a6ae" roughness={0.38} metalness={0.7} />
+      </mesh>
+      <mesh position={[0.94, 2.16, -0.45]} rotation={[0, 0, 0.14]}>
+        <boxGeometry args={[0.72, 0.055, 0.52]} />
+        <meshStandardMaterial color="#d48b1b" roughness={0.42} metalness={0.38} />
+      </mesh>
+
+      {/* Stone discharge spout */}
+      <mesh position={[1.45, 1.92, -0.58]} rotation={[0, 0, -0.62]} castShadow>
+        <boxGeometry args={[0.42, 0.11, 0.16]} />
+        <meshStandardMaterial color="#58646a" roughness={0.48} metalness={0.58} />
+      </mesh>
+
+      <FinnedMotor position={[0.94, 2.95, -0.96]} rotation={[Math.PI / 2, 0, 0]} radius={0.14} length={0.3} />
+
+      <mesh position={[0.58, 2.56, -0.068]}>
+        <planeGeometry args={[0.19, 0.19]} />
         <meshBasicMaterial map={decal2} transparent />
       </mesh>
     </StageWrapper>
   );
 }
 
-/** Stage 3: Rubber-Roller Paddy Husker (Photo 2 right-center white housing) */
-function HuskerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
+/** Stage 3: Rubber-Roller Paddy Husker (Photo 2 sculpted white housing + real coiled blue spring + chrome handwheels!) */
+function HuskerAssembly({
+  onSelect,
+  maps,
+}: {
+  onSelect: (id: StageId) => void;
+  maps: SharedMaps;
+}) {
   const shell = useShellProps('husker');
   const motors = useTrainerStore((s) => s.motors);
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
@@ -294,17 +557,34 @@ function HuskerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
   const rollARef = useRef<THREE.Mesh>(null);
   const rollBRef = useRef<THREE.Mesh>(null);
   const wheelRef = useRef<THREE.Group>(null);
+
   const decal3 = useMemo(() => createNumberDecalTexture(3), []);
+  const housingGeo = useMemo(() => createHuskerHousingGeo(0.66), []);
+  const springGeo = useMemo(() => createHelixSpringGeo(0.044, 0.22, 7, 0.011), []);
+  const beltGuardGeo = useMemo(() => createBeltGuardGeo(0.24), []);
+  const doorGeo = useMemo(() => createBeveledBoxGeo(0.76, 0.44, 0.06, 0.07, 0.018), []);
+  const greenHoseGeo = useMemo(
+    () =>
+      createCorrugatedHoseGeo(
+        [
+          new THREE.Vector3(1.18, 1.88, -0.18),
+          new THREE.Vector3(1.38, 2.02, -0.32),
+          new THREE.Vector3(1.48, 2.38, -0.58),
+          new THREE.Vector3(1.42, 2.86, -0.78),
+        ],
+        0.048
+      ),
+    []
+  );
+
   const running = !emergencyStop && motors.husker;
 
   useFrame((_, delta) => {
     if (running) {
-      // Differential speed counter-rotation
-      if (rollARef.current) rollARef.current.rotation.z += delta * 14.5;
-      if (rollBRef.current) rollBRef.current.rotation.z -= delta * 10.2;
+      if (rollARef.current) rollARef.current.rotation.z += delta * 15;
+      if (rollBRef.current) rollBRef.current.rotation.z -= delta * 10.6;
     }
     if (rollBRef.current) {
-      // Visually animate gap narrowing/widening as trainee adjusts slider
       const visualOffset = 0.205 + (rollerGapMm - 0.5) * 0.095;
       rollBRef.current.position.x = THREE.MathUtils.lerp(rollBRef.current.position.x, visualOffset, delta * 8);
     }
@@ -315,185 +595,291 @@ function HuskerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
 
   return (
     <StageWrapper id="husker" onSelect={onSelect}>
-      {/* Teal base cabinet under husker */}
-      <mesh position={[0.92, 0.45, 0.15]} castShadow receiveShadow>
-        <boxGeometry args={[1.1, 0.9, 0.88]} />
-        <meshStandardMaterial color={OFFWHITE} roughness={0.42} metalness={0.12} {...shell} />
+      {/* Teal curved inspection door on right side of white arch pedestal (exact match to Photo 2!) */}
+      <mesh geometry={doorGeo} position={[0.92, 0.52, 0.61]} castShadow>
+        <meshPhysicalMaterial
+          color={TEAL}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.34}
+          metalness={0.18}
+          clearcoat={0.34}
+          {...shell}
+        />
       </mesh>
-      {/* Teal cabinet front service door */}
-      <mesh position={[0.92, 0.48, 0.6]} castShadow>
-        <boxGeometry args={[0.78, 0.58, 0.04]} />
-        <meshStandardMaterial color={TEAL} roughness={0.38} metalness={0.18} />
+      {/* Chrome latch handle on door */}
+      <mesh position={[0.92, 0.7, 0.655]} castShadow>
+        <cylinderGeometry args={[0.024, 0.024, 0.05, 12]} />
+        <meshStandardMaterial color="#dce4e8" roughness={0.18} metalness={0.92} />
+      </mesh>
+      <mesh position={[0.92, 0.65, 0.68]} rotation={[0, 0, -0.35]}>
+        <boxGeometry args={[0.024, 0.11, 0.018]} />
+        <meshStandardMaterial color="#dce4e8" roughness={0.18} metalness={0.92} />
       </mesh>
 
-      {/* Teal funnel hopper on top of husker */}
-      <mesh position={[0.92, 1.72, 0.15]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.48, 0.22, 0.34, 4]} />
-        <meshStandardMaterial color={TEAL} roughness={0.36} metalness={0.18} {...shell} />
+      {/* Bold white cast-iron rounded husker chamber */}
+      <mesh geometry={housingGeo} position={[0.92, 1.24, 0.18]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          color={OFFWHITE}
+          bumpMap={maps.coatBump}
+          bumpScale={0.003}
+          roughness={0.36}
+          metalness={0.14}
+          clearcoat={0.26}
+          {...shell}
+        />
       </mesh>
 
-      {/* White curved husker chamber housing */}
-      <mesh position={[0.92, 1.28, 0.15]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.44, 0.44, 0.68, 20]} />
-        <meshStandardMaterial color={OFFWHITE} roughness={0.4} metalness={0.14} {...shell} />
+      {/* Hex bolts around cast-iron flange */}
+      {[
+        [0.54, 1.48, 0.51],
+        [1.3, 1.48, 0.51],
+        [0.54, 0.96, 0.51],
+        [1.3, 0.96, 0.51],
+      ].map((p, i) => (
+        <HexBolt key={i} position={p as [number, number, number]} />
+      ))}
+
+      {/* Wide flared trapezoidal teal hopper sitting directly on top (exact silhouette from Photo 2!) */}
+      <mesh position={[0.92, 1.72, 0.2]} rotation={[0, Math.PI / 4, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.58, 0.24, 0.34, 4]} />
+        <meshPhysicalMaterial
+          color={TEAL}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.32}
+          metalness={0.18}
+          clearcoat={0.38}
+          {...shell}
+        />
+      </mesh>
+      <mesh position={[0.92, 1.89, 0.2]} rotation={[Math.PI / 2, 0, 0]}>
+        <boxGeometry args={[0.84, 0.84, 0.032]} />
+        <meshStandardMaterial color={TEAL_DARK} roughness={0.34} metalness={0.26} {...shell} />
       </mesh>
 
-      {/* Internal twin counter-rotating 6-inch rubber rollers */}
-      <group position={[0.82, 1.28, 0.15]}>
+      {/* Internal twin counter-rotating 6-inch grooved rubber rollers */}
+      <group position={[0.82, 1.24, 0.18]}>
         <mesh ref={rollARef} position={[-0.16, 0, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.175, 0.175, 0.38, 24]} />
-          <meshStandardMaterial color={RUBBER} roughness={0.82} metalness={0.08} />
+          <cylinderGeometry args={[0.175, 0.175, 0.38, 28]} />
+          <meshStandardMaterial
+            color={RUBBER}
+            bumpMap={maps.rubberBump}
+            bumpScale={0.015}
+            roughness={0.78}
+            metalness={0.08}
+          />
         </mesh>
         <mesh ref={rollBRef} position={[0.23, 0, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.175, 0.175, 0.38, 24]} />
-          <meshStandardMaterial color="#31373a" roughness={0.82} metalness={0.08} />
+          <cylinderGeometry args={[0.175, 0.175, 0.38, 28]} />
+          <meshStandardMaterial
+            color="#2c3236"
+            bumpMap={maps.rubberBump}
+            bumpScale={0.015}
+            roughness={0.78}
+            metalness={0.08}
+          />
         </mesh>
-        {/* Steel hubs */}
         <mesh position={[-0.16, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.05, 0.05, 0.44, 12]} />
-          <meshStandardMaterial color={STEEL} roughness={0.25} metalness={0.8} />
+          <cylinderGeometry args={[0.052, 0.052, 0.45, 16]} />
+          <meshStandardMaterial color={STEEL} roughness={0.22} metalness={0.9} />
         </mesh>
       </group>
 
-      {/* Distinctive blue tension spring (matches Photo 2!) */}
-      <mesh position={[0.62, 1.38, 0.52]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.045, 0.045, 0.24, 12]} />
-        <meshStandardMaterial color={SPRING_BLUE} roughness={0.35} metalness={0.4} />
+      {/* Real coiled helical blue compression spring (icon of Photo 2!) */}
+      <mesh geometry={springGeo} position={[0.64, 1.38, 0.54]} castShadow>
+        <meshStandardMaterial color={SPRING_BLUE} roughness={0.28} metalness={0.55} />
+      </mesh>
+      {/* Threaded tension rod running inside spring */}
+      <mesh position={[0.68, 1.38, 0.54]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.016, 0.016, 0.36, 10]} />
+        <meshStandardMaterial color="#cfd7dc" roughness={0.24} metalness={0.88} />
       </mesh>
 
-      {/* Chrome handwheels for roller gap & feed gate */}
-      <group ref={wheelRef} position={[0.98, 1.36, 0.56]}>
-        <mesh>
-          <torusGeometry args={[0.11, 0.016, 10, 22]} />
-          <meshStandardMaterial color="#d2d9dc" roughness={0.2} metalness={0.85} />
-        </mesh>
-        <mesh>
-          <boxGeometry args={[0.21, 0.02, 0.02]} />
-          <meshStandardMaterial color="#d2d9dc" roughness={0.2} metalness={0.85} />
-        </mesh>
-        <mesh rotation={[0, 0, Math.PI / 2]}>
-          <boxGeometry args={[0.21, 0.02, 0.02]} />
-          <meshStandardMaterial color="#d2d9dc" roughness={0.2} metalness={0.85} />
-        </mesh>
-      </group>
-      <group position={[0.92, 1.06, 0.55]}>
-        <mesh>
-          <torusGeometry args={[0.085, 0.014, 10, 20]} />
-          <meshStandardMaterial color="#d2d9dc" roughness={0.2} metalness={0.85} />
-        </mesh>
-      </group>
+      {/* Dual spoked chrome handwheels (exact layout from Photo 2!) */}
+      <SpokedHandwheel position={[0.92, 1.38, 0.56]} radius={0.115} wheelRef={wheelRef} />
+      <SpokedHandwheel position={[0.92, 1.05, 0.55]} radius={0.09} />
 
-      {/* Teal belt guard linking husker to drive pulley */}
-      <mesh position={[0.36, 1.32, 0.02]} rotation={[0, 0, 0.35]} castShadow>
-        <boxGeometry args={[0.26, 0.58, 0.52]} />
-        <meshStandardMaterial color={TEAL} roughness={0.38} metalness={0.2} {...shell} />
+      {/* Secondary small spring & white side pulley guard */}
+      <mesh geometry={springGeo} position={[0.38, 1.54, 0.32]} scale={0.62}>
+        <meshStandardMaterial color="#b0bcc2" roughness={0.3} metalness={0.8} />
       </mesh>
 
-      {/* Husk exhaust outlet duct to rear-right */}
-      <mesh position={[1.45, 0.85, -0.25]} rotation={[0, 0, -0.35]} castShadow>
-        <cylinderGeometry args={[0.12, 0.14, 0.9, 14]} />
-        <meshStandardMaterial color={TEAL_DARK} roughness={0.4} metalness={0.25} {...shell} />
+      {/* Curved teal belt guard shroud linking husker to center console */}
+      <mesh
+        geometry={beltGuardGeo}
+        position={[0.34, 1.24, 0.14]}
+        rotation={[0, 0, 0.42]}
+        castShadow
+      >
+        <meshPhysicalMaterial
+          color={TEAL}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.34}
+          metalness={0.2}
+          clearcoat={0.34}
+          {...shell}
+        />
       </mesh>
 
-      {/* 4 kW motor behind husker */}
-      <mesh position={[0.92, 0.52, -0.58]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.18, 0.18, 0.44, 16]} />
-        <meshStandardMaterial color="#2f4b57" roughness={0.45} metalness={0.55} />
+      {/* Green corrugated flexible suction hose curving up behind husker (Photo 2!) */}
+      <mesh geometry={greenHoseGeo} castShadow>
+        <meshStandardMaterial color={HOSE_GREEN} roughness={0.48} metalness={0.12} />
       </mesh>
 
-      {/* Number decal */}
-      <mesh position={[1.34, 1.5, 0.44]}>
-        <planeGeometry args={[0.2, 0.2]} />
+      {/* Husk exhaust duct */}
+      <mesh position={[1.48, 0.78, -0.25]} rotation={[0, 0, -0.35]} castShadow>
+        <cylinderGeometry args={[0.12, 0.145, 0.92, 18]} />
+        <meshPhysicalMaterial color={TEAL_DARK} roughness={0.36} metalness={0.28} clearcoat={0.28} {...shell} />
+      </mesh>
+
+      {/* 4 kW finned motor */}
+      <FinnedMotor position={[0.92, 0.52, -0.62]} radius={0.17} length={0.44} />
+
+      <mesh position={[1.28, 1.38, 0.52]}>
+        <planeGeometry args={[0.18, 0.18]} />
         <meshBasicMaterial map={decal3} transparent />
       </mesh>
     </StageWrapper>
   );
 }
 
-/** Stage 4: Gravity Paddy Separator (Photo 2 angled white tray with clear windows) */
-function SeparatorAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
+/** Stage 4: Gravity Paddy Separator (Photo 2 inclined beveled box + grain viewing windows + star knobs + warning decals!) */
+function SeparatorAssembly({
+  onSelect,
+  maps,
+}: {
+  onSelect: (id: StageId) => void;
+  maps: SharedMaps;
+}) {
   const shell = useShellProps('separator');
   const motors = useTrainerStore((s) => s.motors);
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
   const trayRef = useRef<THREE.Group>(null);
   const decal4 = useMemo(() => createNumberDecalTexture(4), []);
+  const trayGeo = useMemo(() => createBeveledBoxGeo(1.48, 0.62, 0.66, 0.03, 0.016), []);
+  const returnPipeGeo = useMemo(
+    () =>
+      createPipeGeo(
+        [
+          new THREE.Vector3(-0.08, 2.02, 0.18),
+          new THREE.Vector3(0.32, 2.24, 0.06),
+          new THREE.Vector3(0.58, 2.48, -0.28),
+        ],
+        0.056,
+        22
+      ),
+    []
+  );
   const running = !emergencyStop && motors.separator;
 
   useFrame(({ clock }) => {
     if (trayRef.current && running) {
-      trayRef.current.position.x = -0.82 + Math.sin(clock.elapsedTime * 20) * 0.032;
+      trayRef.current.position.x = -0.84 + Math.sin(clock.elapsedTime * 20) * 0.03;
     }
   });
 
   return (
     <StageWrapper id="separator" onSelect={onSelect}>
-      {/* Double bucket elevator rear linking Husker -> Separator & return loop */}
-      <mesh position={[0.12, 1.92, -0.55]} castShadow receiveShadow>
-        <boxGeometry args={[0.42, 2.75, 0.34]} />
-        <meshStandardMaterial color={TEAL} roughness={0.4} metalness={0.2} {...shell} />
+      {/* Double bucket elevator rear column */}
+      <mesh position={[0.12, 1.92, -0.58]} castShadow receiveShadow>
+        <boxGeometry args={[0.42, 2.82, 0.34]} />
+        <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.2} clearcoat={0.32} {...shell} />
       </mesh>
 
       {/* Angled white reciprocating separator box */}
-      <group ref={trayRef} position={[-0.82, 1.9, 0.2]} rotation={[0.18, 0, 0.24]}>
-        <mesh castShadow receiveShadow>
-          <boxGeometry args={[1.35, 0.62, 0.66]} />
-          <meshStandardMaterial color={OFFWHITE} roughness={0.38} metalness={0.12} {...shell} />
+      <group ref={trayRef} position={[-0.84, 1.88, 0.22]} rotation={[0.16, 0, 0.24]}>
+        <mesh geometry={trayGeo} castShadow receiveShadow>
+          <meshPhysicalMaterial
+            color={OFFWHITE}
+            bumpMap={maps.coatBump}
+            bumpScale={0.003}
+            roughness={0.34}
+            metalness={0.1}
+            clearcoat={0.28}
+            {...shell}
+          />
         </mesh>
 
-        {/* Internal staggered divider plates (clearly visible in X-Ray & windows!) */}
+        {/* Internal staggered brass divider channels */}
         {[-0.18, -0.06, 0.06, 0.18].map((dz) => (
           <mesh key={dz} position={[0, 0, dz]}>
-            <boxGeometry args={[1.18, 0.04, 0.05]} />
-            <meshStandardMaterial color="#b09152" roughness={0.45} metalness={0.3} />
+            <boxGeometry args={[1.28, 0.04, 0.05]} />
+            <meshStandardMaterial color="#b09152" roughness={0.42} metalness={0.35} />
           </mesh>
         ))}
 
-        {/* Two clear glass viewing windows matching Photo 2! */}
-        {[-0.32, 0.26].map((dx) => (
-          <mesh key={dx} position={[dx, 0.08, 0.335]}>
-            <boxGeometry args={[0.42, 0.24, 0.015]} />
-            <meshStandardMaterial
-              color="#cce3eb"
-              roughness={0.08}
-              metalness={0.1}
-              transparent
-              opacity={0.42}
-            />
+        {/* Twin recessed viewing windows showing textured golden paddy grain! */}
+        {[-0.36, 0.22].map((dx) => (
+          <group key={dx} position={[dx, 0.11, 0.335]}>
+            <mesh>
+              <boxGeometry args={[0.45, 0.26, 0.024]} />
+              <meshStandardMaterial color="#8f9ca2" roughness={0.3} metalness={0.75} />
+            </mesh>
+            <mesh position={[0, 0, 0.013]}>
+              <planeGeometry args={[0.4, 0.21]} />
+              <meshStandardMaterial map={maps.grainWin} roughness={0.22} metalness={0.12} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Direction red-arrow scale stickers below windows */}
+        <mesh position={[-0.08, -0.08, 0.338]}>
+          <planeGeometry args={[0.62, 0.09]} />
+          <meshBasicMaterial map={maps.scaleDecal} />
+        </mesh>
+
+        {/* Yellow CAUTION stickers flanking the tray (matches Photo 2!) */}
+        {[-0.6, 0.56].map((dx) => (
+          <mesh key={dx} position={[dx, -0.18, 0.338]}>
+            <planeGeometry args={[0.14, 0.17]} />
+            <meshBasicMaterial map={maps.warningDecal} />
           </mesh>
         ))}
 
-        {/* Black adjustment knobs on front */}
-        {[-0.54, 0.56].map((dx) => (
-          <mesh key={dx} position={[dx, -0.1, 0.36]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.055, 0.055, 0.05, 14]} />
-            <meshStandardMaterial color="#1d2224" roughness={0.45} />
-          </mesh>
+        {/* Sculpted black star adjustment knobs */}
+        {[-0.58, 0.54].map((dx) => (
+          <group key={dx} position={[dx, -0.05, 0.37]}>
+            <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.058, 0.05, 0.048, 8]} />
+              <meshStandardMaterial color="#1d2224" roughness={0.45} />
+            </mesh>
+            <mesh position={[0, 0, 0.032]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.018, 0.018, 0.02, 12]} />
+              <meshStandardMaterial color={BOLT_ZINC} roughness={0.3} metalness={0.85} />
+            </mesh>
+          </group>
         ))}
       </group>
 
-      {/* Brown-rice return chute down into Stage 5 Whitener hopper */}
+      {/* Tapered stainless drop chute into whitener hopper */}
       <mesh position={[-0.95, 1.44, 0.2]} castShadow>
-        <boxGeometry args={[0.46, 0.36, 0.44]} />
-        <meshStandardMaterial color={STEEL} roughness={0.28} metalness={0.72} />
+        <cylinderGeometry args={[0.28, 0.22, 0.38, 4]} />
+        <meshStandardMaterial map={maps.brushed} color={STEEL} roughness={0.22} metalness={0.88} />
       </mesh>
 
-      {/* Re-husking stainless return pipe from separator back to double elevator */}
-      <mesh position={[-0.12, 2.38, -0.1]} rotation={[0, 0, -0.78]} castShadow>
-        <cylinderGeometry args={[0.055, 0.055, 1.05, 12]} />
-        <meshStandardMaterial color="#cfd7db" roughness={0.22} metalness={0.85} />
+      {/* Curved polished stainless re-husking return pipe */}
+      <mesh geometry={returnPipeGeo} castShadow>
+        <meshStandardMaterial map={maps.brushed} color="#dbe3e7" roughness={0.18} metalness={0.94} />
       </mesh>
 
-      {/* Number decal */}
-      <mesh position={[-1.42, 2.02, 0.54]}>
-        <planeGeometry args={[0.2, 0.2]} />
+      <mesh position={[-1.46, 2.02, 0.56]}>
+        <planeGeometry args={[0.19, 0.19]} />
         <meshBasicMaterial map={decal4} transparent />
       </mesh>
     </StageWrapper>
   );
 }
 
-/** Stage 5: Jet-Air Emery Roller Whitener (Photo 2 lower-left teal unit + brass nameplate) */
-function WhitenerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
+/** Stage 5: Jet-Air Emery Roller Whitener (Photo 2 curved teal drum + trapezoidal hood + brass nameplate + bolts!) */
+function WhitenerAssembly({
+  onSelect,
+  maps,
+}: {
+  onSelect: (id: StageId) => void;
+  maps: SharedMaps;
+}) {
   const shell = useShellProps('whitener');
   const motors = useTrainerStore((s) => s.motors);
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
@@ -503,13 +889,15 @@ function WhitenerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
 
   const emeryRef = useRef<THREE.Mesh>(null);
   const airRef = useRef<THREE.Mesh>(null);
-  const leverRef = useRef<THREE.Mesh>(null);
+  const leverRef = useRef<THREE.Group>(null);
 
   const nameplateTex = useMemo(() => createNameplateTexture(), []);
   const lowFlowTex = useMemo(() => createLowFlowTexture(), []);
   const decal5 = useMemo(() => createNumberDecalTexture(5), []);
   const screenTex = useMemo(() => createScreenTexture(), []);
   const emeryTex = useMemo(() => createEmeryTexture(), []);
+  const frontDoorGeo = useMemo(() => createBeveledBoxGeo(1.06, 0.44, 0.06, 0.08, 0.018), []);
+  const upperHoodGeo = useMemo(() => createBeveledBoxGeo(1.56, 0.5, 0.72, 0.03, 0.018), []);
 
   const running = !emergencyStop && motors.whitener;
 
@@ -518,7 +906,9 @@ function WhitenerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
       emeryRef.current.rotation.z -= delta * 20;
     }
     if (airRef.current) {
-      const pulse = running ? 0.2 + (airSuction / 100) * 0.45 + Math.sin(clock.elapsedTime * 12) * 0.06 : 0;
+      const pulse = running
+        ? 0.18 + (airSuction / 100) * 0.42 + Math.sin(clock.elapsedTime * 12) * 0.05
+        : 0;
       (airRef.current.material as THREE.MeshBasicMaterial).opacity = pulse;
     }
     if (leverRef.current) {
@@ -526,25 +916,37 @@ function WhitenerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
     }
   });
 
-  // Glow warm red/orange if overloaded
   const overloadEmissive = telemetry.overloaded ? '#d43728' : shell.emissive;
-  const overloadIntensity = telemetry.overloaded ? 0.28 : shell.emissiveIntensity;
+  const overloadIntensity = telemetry.overloaded ? 0.3 : shell.emissiveIntensity;
 
   return (
     <StageWrapper id="whitener" onSelect={onSelect}>
-      {/* White structural lower base frame */}
-      <mesh position={[-0.95, 0.32, 0.15]} castShadow receiveShadow>
-        <boxGeometry args={[1.65, 0.64, 0.92]} />
-        <meshStandardMaterial color={OFFWHITE} roughness={0.44} metalness={0.12} {...shell} />
+      {/* Horizontal white shoulder lip with mounted hex bolts (exact close-up detail from Photo 1!) */}
+      <mesh position={[-0.95, 0.84, 0.2]} castShadow receiveShadow>
+        <boxGeometry args={[1.66, 0.09, 0.88]} />
+        <meshPhysicalMaterial
+          color={OFFWHITE}
+          bumpMap={maps.coatBump}
+          bumpScale={0.003}
+          roughness={0.34}
+          metalness={0.1}
+          clearcoat={0.28}
+          {...shell}
+        />
       </mesh>
+      <HexBolt position={[-0.79, 0.9, 0.59]} rotation={[0, 0, 0]} scale={1.15} />
+      <HexBolt position={[-0.31, 0.9, 0.59]} rotation={[0, 0, 0]} scale={1.15} />
 
-      {/* Main teal upper milling housing (matches Photo 2!) */}
-      <mesh position={[-0.95, 0.96, 0.15]} castShadow receiveShadow>
-        <boxGeometry args={[1.58, 0.66, 0.86]} />
-        <meshStandardMaterial
+      {/* Curved cylindrical teal milling drum housing wrapping the emery chamber */}
+      <mesh position={[-0.95, 0.46, 0.18]} rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.41, 0.41, 1.62, 28]} />
+        <meshPhysicalMaterial
           color={TEAL}
-          roughness={0.36}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.32}
           metalness={0.18}
+          clearcoat={0.36}
           transparent={shell.transparent}
           opacity={shell.opacity}
           depthWrite={shell.depthWrite}
@@ -553,168 +955,220 @@ function WhitenerAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
         />
       </mesh>
 
-      {/* Teal curved front service door */}
-      <mesh position={[-0.95, 0.42, 0.62]} castShadow>
-        <boxGeometry args={[1.05, 0.42, 0.05]} />
-        <meshStandardMaterial color={TEAL} roughness={0.38} metalness={0.2} {...shell} />
+      {/* Hinged front oval-rounded teal service door + chrome T-handle latch (Photo 2!) */}
+      <mesh geometry={frontDoorGeo} position={[-1.08, 0.44, 0.6]} castShadow>
+        <meshPhysicalMaterial
+          color={TEAL}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.32}
+          metalness={0.2}
+          clearcoat={0.38}
+          {...shell}
+        />
       </mesh>
-      {/* Door handle */}
-      <mesh position={[-0.95, 0.42, 0.66]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.028, 0.028, 0.05, 10]} />
-        <meshStandardMaterial color="#d2d9dc" roughness={0.2} metalness={0.85} />
+      <mesh position={[-0.98, 0.46, 0.64]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.025, 0.028, 0.055, 14]} />
+        <meshStandardMaterial color="#dce4e8" roughness={0.18} metalness={0.92} />
+      </mesh>
+      <mesh position={[-0.98, 0.41, 0.665]} rotation={[0, 0, 0.18]}>
+        <boxGeometry args={[0.025, 0.11, 0.018]} />
+        <meshStandardMaterial color="#dce4e8" roughness={0.18} metalness={0.92} />
       </mesh>
 
-      {/* Brass white-label nameplate mounted right on front-right teal panel */}
-      <mesh position={[-0.54, 1.06, 0.59]} castShadow>
-        <planeGeometry args={[0.56, 0.33]} />
-        <meshStandardMaterial map={nameplateTex} roughness={0.35} metalness={0.45} />
+      {/* Upper teal angled feed hood (exact mount of Photo 1 brass nameplate!) */}
+      <mesh geometry={upperHoodGeo} position={[-0.95, 1.12, 0.18]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          color={TEAL}
+          bumpMap={maps.coatBump}
+          bumpScale={0.004}
+          roughness={0.32}
+          metalness={0.18}
+          clearcoat={0.38}
+          transparent={shell.transparent}
+          opacity={shell.opacity}
+          depthWrite={shell.depthWrite}
+          emissive={overloadEmissive}
+          emissiveIntensity={overloadIntensity}
+        />
       </mesh>
 
-      {/* Yellow LOW FLOW arrow sticker */}
-      <mesh position={[-0.54, 0.78, 0.592]}>
-        <planeGeometry args={[0.16, 0.16]} />
+      {/* Brushed brass white-label nameplate (beveled metallic plate!) */}
+      <mesh position={[-0.68, 1.12, 0.548]} castShadow>
+        <boxGeometry args={[0.56, 0.315, 0.014]} />
+        <meshStandardMaterial map={nameplateTex} roughness={0.28} metalness={0.55} />
+      </mesh>
+
+      {/* Yellow LOW FLOW upward arrow sticker below plate */}
+      <mesh position={[-0.68, 0.84, 0.642]}>
+        <planeGeometry args={[0.13, 0.13]} />
         <meshBasicMaterial map={lowFlowTex} />
       </mesh>
 
       {/* Number decal 5 */}
-      <mesh position={[-0.24, 0.84, 0.592]}>
-        <planeGeometry args={[0.18, 0.18]} />
+      <mesh position={[-0.24, 0.86, 0.642]}>
+        <planeGeometry args={[0.15, 0.15]} />
         <meshBasicMaterial map={decal5} transparent />
       </mesh>
 
-      {/* Pressure gate lever handle */}
-      <mesh ref={leverRef} position={[-1.42, 1.04, 0.61]}>
-        <boxGeometry args={[0.24, 0.036, 0.036]} />
-        <meshStandardMaterial color="#1f2629" roughness={0.45} />
-      </mesh>
+      {/* Pressure gate lever handle with black ribbed grip (matches Photo 2!) */}
+      <group ref={leverRef} position={[-1.45, 1.06, 0.58]}>
+        <mesh position={[-0.08, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.014, 0.014, 0.16, 10]} />
+          <meshStandardMaterial color="#cfd7dc" roughness={0.24} metalness={0.88} />
+        </mesh>
+        <mesh position={[-0.17, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.025, 0.022, 0.1, 14]} />
+          <meshStandardMaterial color="#181d1f" roughness={0.5} />
+        </mesh>
+      </group>
 
-      {/* Internal perforated steel bran screen */}
-      <mesh position={[-0.95, 0.96, 0.15]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.24, 0.24, 0.84, 24, 1, true]} />
+      {/* Internal slotted bran screen */}
+      <mesh position={[-0.95, 0.52, 0.18]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.26, 0.26, 0.94, 24, 1, true]} />
         <meshStandardMaterial
           map={screenTex}
-          roughness={0.4}
-          metalness={0.65}
+          roughness={0.35}
+          metalness={0.78}
           side={THREE.DoubleSide}
           transparent
-          opacity={shell.isCutaway ? 0.55 : 0.9}
+          opacity={shell.isCutaway ? 0.58 : 0.95}
         />
       </mesh>
 
-      {/* Internal spinning abrasive emery roller (Ø150×400 proportional) */}
-      <mesh ref={emeryRef} position={[-0.95, 0.96, 0.15]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.155, 0.155, 0.82, 24]} />
-        <meshStandardMaterial map={emeryTex} roughness={0.85} metalness={0.18} />
+      {/* Internal spinning abrasive emery roller */}
+      <mesh ref={emeryRef} position={[-0.95, 0.52, 0.18]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.17, 0.17, 0.92, 24]} />
+        <meshStandardMaterial map={emeryTex} roughness={0.82} metalness={0.2} />
       </mesh>
 
-      {/* Animated jet-air cooling stream inside whitener */}
-      <mesh ref={airRef} position={[-0.95, 0.96, 0.15]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.2, 0.2, 0.86, 16, 1, true]} />
-        <meshBasicMaterial color="#3bd6f5" transparent opacity={0.3} side={THREE.DoubleSide} />
+      {/* Glowing cooling jet-air ring inside whitener */}
+      <mesh ref={airRef} position={[-0.95, 0.52, 0.18]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.22, 0.22, 0.96, 18, 1, true]} />
+        <meshBasicMaterial color="#38d9f5" transparent opacity={0.28} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Heavy 15 kW electric motor mounted behind whitener */}
-      <mesh position={[-0.95, 0.44, -0.58]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.24, 0.24, 0.62, 18]} />
-        <meshStandardMaterial color="#214654" roughness={0.45} metalness={0.58} />
-      </mesh>
+      {/* Heavy 15 kW finned drive motor behind whitener */}
+      <FinnedMotor position={[-0.95, 0.42, -0.66]} radius={0.23} length={0.62} />
     </StageWrapper>
   );
 }
 
 /** Stage 6: Rice Grader Sifter & Cyclone Bran Collector */
-function GraderAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
+function GraderAssembly({
+  onSelect,
+  maps,
+}: {
+  onSelect: (id: StageId) => void;
+  maps: SharedMaps;
+}) {
   const shell = useShellProps('grader');
   const motors = useTrainerStore((s) => s.motors);
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
   const fanRef = useRef<THREE.Mesh>(null);
   const sifterRef = useRef<THREE.Group>(null);
   const decal6 = useMemo(() => createNumberDecalTexture(6), []);
+  const sifterGeo = useMemo(() => createBeveledBoxGeo(0.72, 0.56, 0.72, 0.03, 0.016), []);
+  const ductPipeGeo = useMemo(
+    () =>
+      createPipeGeo(
+        [
+          new THREE.Vector3(-1.35, 0.95, -0.25),
+          new THREE.Vector3(-1.68, 1.32, -0.45),
+          new THREE.Vector3(-2.05, 1.56, -0.58),
+          new THREE.Vector3(-2.42, 1.98, -0.58),
+        ],
+        0.095,
+        24
+      ),
+    []
+  );
+
   const runningFan = !emergencyStop && motors.fan;
   const runningGrader = !emergencyStop && motors.grader;
 
   useFrame(({ clock }, delta) => {
-    if (fanRef.current && runningFan) {
-      fanRef.current.rotation.z += delta * 24;
-    }
+    if (fanRef.current && runningFan) fanRef.current.rotation.z += delta * 24;
     if (sifterRef.current && runningGrader) {
-      sifterRef.current.position.z = 0.25 + Math.sin(clock.elapsedTime * 22) * 0.018;
+      sifterRef.current.position.z = 0.24 + Math.sin(clock.elapsedTime * 22) * 0.018;
     }
   });
 
   return (
     <StageWrapper id="grader" onSelect={onSelect}>
-      {/* Compact grader sifter box on left end of whitener */}
-      <group ref={sifterRef} position={[-2.18, 0.62, 0.25]}>
-        <mesh castShadow receiveShadow>
-          <boxGeometry args={[0.72, 0.56, 0.72]} />
-          <meshStandardMaterial color={OFFWHITE} roughness={0.42} metalness={0.14} {...shell} />
+      {/* Compact grader sifter box */}
+      <group ref={sifterRef} position={[-2.18, 0.62, 0.24]}>
+        <mesh geometry={sifterGeo} castShadow receiveShadow>
+          <meshPhysicalMaterial
+            color={OFFWHITE}
+            bumpMap={maps.coatBump}
+            bumpScale={0.003}
+            roughness={0.34}
+            metalness={0.12}
+            clearcoat={0.28}
+            {...shell}
+          />
         </mesh>
-        {/* Perforated grader screen inside */}
         <mesh position={[0, 0.04, 0]} rotation={[0.15, 0, 0]}>
           <boxGeometry args={[0.62, 0.03, 0.56]} />
-          <meshStandardMaterial color="#8d9ca3" roughness={0.35} metalness={0.7} />
+          <meshStandardMaterial color="#8d9ca3" roughness={0.35} metalness={0.75} />
         </mesh>
-        {/* Whole white rice discharge chute */}
-        <mesh position={[-0.08, -0.22, 0.44]} rotation={[0.5, 0, 0]} castShadow>
-          <boxGeometry args={[0.24, 0.14, 0.34]} />
-          <meshStandardMaterial color={STEEL} roughness={0.28} metalness={0.72} />
+        {/* Polished stainless whole-rice spout */}
+        <mesh position={[-0.06, -0.22, 0.44]} rotation={[0.52, 0, 0]} castShadow>
+          <boxGeometry args={[0.24, 0.14, 0.36]} />
+          <meshStandardMaterial map={maps.brushed} color={STEEL} roughness={0.22} metalness={0.9} />
         </mesh>
-        {/* Broken rice side chute */}
-        <mesh position={[-0.44, -0.18, 0.0]} rotation={[0, 0, 0.45]} castShadow>
+        {/* Side broken-rice spout */}
+        <mesh position={[-0.44, -0.18, 0]} rotation={[0, 0, 0.45]} castShadow>
           <boxGeometry args={[0.24, 0.12, 0.24]} />
-          <meshStandardMaterial color="#c97f0e" roughness={0.45} metalness={0.35} />
+          <meshStandardMaterial color="#c97f0e" roughness={0.42} metalness={0.4} />
         </mesh>
       </group>
 
-      {/* Support stand under grader */}
-      <mesh position={[-2.18, 0.18, 0.25]} castShadow receiveShadow>
-        <boxGeometry args={[0.62, 0.36, 0.62]} />
-        <meshStandardMaterial color={DARK_IRON} roughness={0.6} metalness={0.45} />
+      {/* Bolted stand under grader */}
+      <mesh position={[-2.18, 0.18, 0.24]} castShadow receiveShadow>
+        <boxGeometry args={[0.64, 0.36, 0.64]} />
+        <meshStandardMaterial color={DARK_IRON} roughness={0.58} metalness={0.52} />
       </mesh>
 
-      {/* Centrifugal suction fan housing (TF32A) */}
-      <group position={[-2.05, 1.55, -0.58]}>
+      {/* TF32A centrifugal suction fan */}
+      <group position={[-2.05, 1.56, -0.58]}>
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.36, 0.36, 0.26, 20]} />
-          <meshStandardMaterial color={TEAL_DARK} roughness={0.4} metalness={0.3} {...shell} />
+          <cylinderGeometry args={[0.37, 0.37, 0.26, 24]} />
+          <meshPhysicalMaterial color={TEAL_DARK} roughness={0.34} metalness={0.28} clearcoat={0.32} {...shell} />
         </mesh>
         <mesh ref={fanRef} rotation={[Math.PI / 2, 0, 0]}>
           <boxGeometry args={[0.54, 0.08, 0.14]} />
-          <meshStandardMaterial color="#d2d9dc" roughness={0.3} metalness={0.75} />
+          <meshStandardMaterial color="#dce4e8" roughness={0.25} metalness={0.85} />
         </mesh>
       </group>
 
-      {/* Bran duct pipe connecting whitener suction hood -> centrifugal fan -> cyclone */}
-      <mesh position={[-1.55, 1.28, -0.45]} rotation={[0, 0, -0.55]} castShadow>
-        <cylinderGeometry args={[0.1, 0.1, 1.15, 12]} />
-        <meshStandardMaterial color="#588e94" roughness={0.42} metalness={0.4} {...shell} />
+      {/* Curved duct pipe into cyclone */}
+      <mesh geometry={ductPipeGeo} castShadow>
+        <meshStandardMaterial color="#4e8c92" roughness={0.36} metalness={0.5} {...shell} />
       </mesh>
 
-      {/* Cyclone bran collector cone */}
+      {/* Cyclone bran collector cone with flange collars */}
       <group position={[-2.62, 1.85, -0.58]}>
         <mesh position={[0, 0.38, 0]} castShadow>
-          <cylinderGeometry args={[0.32, 0.32, 0.56, 20]} />
-          <meshStandardMaterial color={TEAL} roughness={0.38} metalness={0.22} {...shell} />
+          <cylinderGeometry args={[0.33, 0.33, 0.56, 24]} />
+          <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.22} clearcoat={0.34} {...shell} />
         </mesh>
-        <mesh position={[0, -0.32, 0]} castShadow>
-          <cylinderGeometry args={[0.32, 0.09, 0.86, 20]} />
-          <meshStandardMaterial color={TEAL} roughness={0.38} metalness={0.22} {...shell} />
+        <mesh position={[0, 0.1, 0]}>
+          <cylinderGeometry args={[0.37, 0.37, 0.036, 24]} />
+          <meshStandardMaterial color={TEAL_DARK} roughness={0.34} metalness={0.32} />
         </mesh>
-        {/* Exhaust stack */}
-        <mesh position={[0, 0.84, 0]} castShadow>
-          <cylinderGeometry args={[0.11, 0.11, 0.42, 14]} />
-          <meshStandardMaterial color={STEEL} roughness={0.3} metalness={0.7} />
+        <mesh position={[0, -0.34, 0]} castShadow>
+          <cylinderGeometry args={[0.33, 0.095, 0.88, 24]} />
+          <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.22} clearcoat={0.34} {...shell} />
         </mesh>
-        {/* Bran collection bag underneath */}
-        <mesh position={[0, -1.06, 0]} scale={[1, 0.9, 1]} castShadow receiveShadow>
-          <sphereGeometry args={[0.25, 14, 12]} />
-          <meshStandardMaterial color="#d2be96" roughness={0.95} />
+        <mesh position={[0, 0.86, 0]} castShadow>
+          <cylinderGeometry args={[0.115, 0.115, 0.44, 18]} />
+          <meshStandardMaterial map={maps.brushed} color={STEEL} roughness={0.22} metalness={0.88} />
         </mesh>
       </group>
 
-      {/* Number decal */}
-      <mesh position={[-2.62, 2.24, -0.25]}>
+      <mesh position={[-2.62, 2.24, -0.23]}>
         <planeGeometry args={[0.2, 0.2]} />
         <meshBasicMaterial map={decal6} transparent />
       </mesh>
@@ -722,7 +1176,7 @@ function GraderAssembly({ onSelect }: { onSelect: (id: StageId) => void }) {
   );
 }
 
-/** Interactive 3D Control Console sitting between Husker and Whitener (exact spot in Photo 2!) */
+/** Interactive 3D Control Console sitting beside the nameplate with live 7-segment red LED displays! */
 export function ControlPanel3D() {
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
   const toggleEmergencyStop = useTrainerStore((s) => s.toggleEmergencyStop);
@@ -730,92 +1184,166 @@ export function ControlPanel3D() {
   const startAllMotors = useTrainerStore((s) => s.startAllMotors);
   const stopAllMotors = useTrainerStore((s) => s.stopAllMotors);
 
+  const consoleGeo = useMemo(() => createBeveledBoxGeo(0.66, 0.34, 0.42, 0.025, 0.014), []);
+
+  const meterA = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 100;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return { canvas: c, tex: t };
+  }, []);
+  const meterB = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 100;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return { canvas: c, tex: t };
+  }, []);
+
+  useEffect(() => {
+    drawLedMeter(
+      meterA.canvas,
+      telemetry.whitenerAmps,
+      'A',
+      telemetry.overloaded ? '#ff3326' : '#ff4d3b'
+    );
+    meterA.tex.needsUpdate = true;
+
+    drawLedMeter(meterB.canvas, telemetry.huskerAmps, 'A', '#ff5e3a');
+    meterB.tex.needsUpdate = true;
+  }, [telemetry.whitenerAmps, telemetry.huskerAmps, telemetry.overloaded, meterA, meterB]);
+
   return (
-    <group position={[0.04, 1.08, 0.46]} rotation={[-0.28, 0, 0]}>
-      {/* Teal sloped control cabinet */}
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[0.68, 0.34, 0.42]} />
-        <meshStandardMaterial color={TEAL} roughness={0.36} metalness={0.22} />
+    <group position={[0.04, 1.06, 0.46]} rotation={[-0.28, 0, 0]}>
+      <mesh geometry={consoleGeo} castShadow receiveShadow>
+        <meshPhysicalMaterial color={TEAL} roughness={0.32} metalness={0.22} clearcoat={0.38} />
       </mesh>
 
-      {/* Dark LED meter windows */}
-      {[-0.18, 0.18].map((dx) => (
-        <mesh key={dx} position={[dx, 0.08, 0.215]}>
-          <planeGeometry args={[0.22, 0.09]} />
-          <meshBasicMaterial color="#141819" />
-        </mesh>
+      {/* Corner chrome Phillips screws (Photo 1 right edge detail!) */}
+      {[
+        [-0.29, 0.13, 0.212],
+        [0.29, 0.13, 0.212],
+        [-0.29, -0.13, 0.212],
+        [0.29, -0.13, 0.212],
+      ].map((p, i) => (
+        <HexBolt key={i} position={p as [number, number, number]} scale={0.75} color="#cfd7dc" />
       ))}
-      {/* Glowing LED bar inside meters */}
-      <mesh position={[-0.18, 0.08, 0.218]}>
-        <planeGeometry args={[0.14 * Math.min(1, telemetry.whitenerAmps / 28 + 0.12), 0.032]} />
-        <meshBasicMaterial color={telemetry.overloaded ? '#ff3326' : '#ff6a33'} />
+
+      {/* Live 7-segment LED ammeter screens */}
+      <mesh position={[-0.175, 0.065, 0.214]}>
+        <planeGeometry args={[0.22, 0.088]} />
+        <meshBasicMaterial map={meterA.tex} />
       </mesh>
-      <mesh position={[0.18, 0.08, 0.218]}>
-        <planeGeometry args={[0.14 * Math.min(1, telemetry.huskerAmps / 8 + 0.12), 0.032]} />
-        <meshBasicMaterial color="#ff5533" />
+      <mesh position={[0.175, 0.065, 0.214]}>
+        <planeGeometry args={[0.22, 0.088]} />
+        <meshBasicMaterial map={meterB.tex} />
       </mesh>
 
-      {/* Clickable Red Mushroom Emergency Stop Button */}
+      {/* Clickable Red Mushroom Emergency Stop Button with yellow safety collar */}
       <group
-        position={[0, 0.06, 0.23]}
+        position={[0, 0.065, 0.22]}
         onClick={(e) => {
           e.stopPropagation();
           toggleEmergencyStop();
         }}
       >
         <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.062, 0.062, 0.02, 16]} />
-          <meshStandardMaterial color="#f5d242" roughness={0.35} />
+          <cylinderGeometry args={[0.064, 0.064, 0.018, 22]} />
+          <meshStandardMaterial color="#f5cf38" roughness={0.34} />
         </mesh>
-        <mesh position={[0, 0, emergencyStop ? 0.014 : 0.036]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.048, 0.04, 0.034, 18]} />
-          <meshStandardMaterial color={emergencyStop ? '#961f16' : '#e03527'} roughness={0.3} />
+        <mesh position={[0, 0, emergencyStop ? 0.015 : 0.036]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <cylinderGeometry args={[0.048, 0.038, 0.038, 22]} />
+          <meshPhysicalMaterial
+            color={emergencyStop ? '#961f16' : '#e02f22'}
+            roughness={0.26}
+            clearcoat={0.5}
+          />
         </mesh>
       </group>
 
-      {/* Green Start & Black Stop switches */}
-      <mesh
-        position={[-0.18, -0.07, 0.22]}
-        rotation={[Math.PI / 2, 0, 0]}
+      {/* Chrome-bezel rotary selector switches (green Start / black Stop) */}
+      <group
+        position={[-0.175, -0.075, 0.216]}
         onClick={(e) => {
           e.stopPropagation();
           startAllMotors();
         }}
       >
-        <cylinderGeometry args={[0.03, 0.03, 0.025, 14]} />
-        <meshStandardMaterial color="#1ea861" roughness={0.35} />
-      </mesh>
-      <mesh
-        position={[0.18, -0.07, 0.22]}
-        rotation={[Math.PI / 2, 0, 0]}
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.04, 0.044, 0.016, 18]} />
+          <meshStandardMaterial color="#cfd7dc" roughness={0.2} metalness={0.9} />
+        </mesh>
+        <mesh position={[0, 0, 0.014]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.03, 0.03, 0.022, 16]} />
+          <meshStandardMaterial color="#1ea861" roughness={0.32} />
+        </mesh>
+      </group>
+      <group
+        position={[0.175, -0.075, 0.216]}
         onClick={(e) => {
           e.stopPropagation();
           stopAllMotors();
         }}
       >
-        <cylinderGeometry args={[0.03, 0.03, 0.025, 14]} />
-        <meshStandardMaterial color="#1d2224" roughness={0.45} />
-      </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.04, 0.044, 0.016, 18]} />
+          <meshStandardMaterial color="#cfd7dc" roughness={0.2} metalness={0.9} />
+        </mesh>
+        <mesh position={[0, 0, 0.014]} rotation={[0, 0, 0.4]}>
+          <boxGeometry args={[0.022, 0.056, 0.026]} />
+          <meshStandardMaterial color="#1b2022" roughness={0.42} />
+        </mesh>
+      </group>
     </group>
   );
 }
 
-/** Complete machine group combining all 6 assemblies + central frame */
+/** Complete white-label Super 1000 digital twin */
 export function RiceMillAssemblies({ onSelectStage }: { onSelectStage: (id: StageId) => void }) {
+  const maps = useMemo<SharedMaps>(
+    () => ({
+      coatBump: createPowderCoatBump(),
+      brushed: createBrushedMetalTexture(),
+      rubberBump: createRubberBumpTexture(),
+      warningDecal: createWarningDecalTexture(),
+      scaleDecal: createDirectionScaleTexture(),
+      grainWin: createGrainWindowTexture(),
+    }),
+    []
+  );
+
+  // Iconic sculpted white arched steel base pedestal spanning under Husker & center console
+  const pedestalGeo = useMemo(() => createArchPedestalGeo(1.78, 0.9, 0.88), []);
+
   return (
     <group>
-      {/* Heavy connecting center pedestal between Husker & Whitener */}
-      <mesh position={[0.04, 0.45, 0.1]} castShadow receiveShadow>
-        <boxGeometry args={[0.68, 0.9, 0.84]} />
-        <meshStandardMaterial color={OFFWHITE} roughness={0.44} metalness={0.14} />
+      <mesh geometry={pedestalGeo} position={[0.62, 0, 0.14]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          color={OFFWHITE}
+          bumpMap={maps.coatBump}
+          bumpScale={0.003}
+          roughness={0.36}
+          metalness={0.12}
+          clearcoat={0.28}
+        />
       </mesh>
+      {/* Solid dark steel floor mounting pads */}
+      {[-0.2, 1.44].map((x) => (
+        <mesh key={x} position={[x, 0.02, 0.14]} castShadow receiveShadow>
+          <boxGeometry args={[0.24, 0.04, 0.96]} />
+          <meshStandardMaterial color={DARK_IRON} roughness={0.62} metalness={0.5} />
+        </mesh>
+      ))}
 
-      <IntakeAssembly onSelect={onSelectStage} />
-      <CleanerAssembly onSelect={onSelectStage} />
-      <HuskerAssembly onSelect={onSelectStage} />
-      <SeparatorAssembly onSelect={onSelectStage} />
-      <WhitenerAssembly onSelect={onSelectStage} />
-      <GraderAssembly onSelect={onSelectStage} />
+      <IntakeAssembly onSelect={onSelectStage} maps={maps} />
+      <CleanerAssembly onSelect={onSelectStage} maps={maps} />
+      <HuskerAssembly onSelect={onSelectStage} maps={maps} />
+      <SeparatorAssembly onSelect={onSelectStage} maps={maps} />
+      <WhitenerAssembly onSelect={onSelectStage} maps={maps} />
+      <GraderAssembly onSelect={onSelectStage} maps={maps} />
       <ControlPanel3D />
     </group>
   );

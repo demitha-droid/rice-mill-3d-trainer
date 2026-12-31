@@ -171,7 +171,12 @@ export function RiceMillScene() {
             near: 0.1,
             far: 60,
           }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          gl={{
+            antialias: true,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.06,
+          }}
         >
           <WorkshopEnvironment />
           <RiceMillAssemblies onSelectStage={handleSelectStage} />

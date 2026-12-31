@@ -115,7 +115,7 @@ const initial = loadPersisted();
 export const useTrainerStore = create<TrainerState>((set, get) => ({
   ...initial,
   mode: 'explore',
-  viewStyle: 'cutaway',
+  viewStyle: 'solid',
   showFlow: true,
   showPins: true,
   sheetState: 'half',

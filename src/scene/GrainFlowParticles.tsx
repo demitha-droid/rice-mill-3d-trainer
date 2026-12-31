@@ -54,10 +54,10 @@ export function GrainFlowParticles() {
       new THREE.Vector3(0.12, 2.55, -0.55), // double elevator top
       new THREE.Vector3(-0.35, 2.02, 0.2), // separator entry
       new THREE.Vector3(-1.05, 1.78, 0.2), // separator brown rice side
-      new THREE.Vector3(-0.95, 1.0, 0.15), // whitener emery roll
-      new THREE.Vector3(-1.72, 0.85, 0.22), // whitener discharge
-      new THREE.Vector3(-2.18, 0.6, 0.25), // grader sifter
-      new THREE.Vector3(-2.24, 0.36, 0.88), // white rice sack
+      new THREE.Vector3(-0.95, 0.56, 0.18), // whitener emery roll inside curved drum
+      new THREE.Vector3(-1.72, 0.62, 0.22), // whitener discharge
+      new THREE.Vector3(-2.18, 0.58, 0.24), // grader sifter
+      new THREE.Vector3(-2.22, 0.54, 0.92), // white rice sack
     ]);
 
     const recirc = new THREE.CatmullRomCurve3([
