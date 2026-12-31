@@ -591,7 +591,8 @@ function HuskerAssembly({
   const emergencyStop = useTrainerStore((s) => s.emergencyStop);
   const rollerGapMm = useTrainerStore((s) => s.params.rollerGapMm);
   const rollARef = useRef<THREE.Mesh>(null);
-  const rollBRef = useRef<THREE.Mesh>(null);
+  const rollBGroupRef = useRef<THREE.Group>(null);
+  const rollBMeshRef = useRef<THREE.Mesh>(null);
   const wheelRef = useRef<THREE.Group>(null);
 
   const decal3 = useMemo(() => createNumberDecalTexture(3), []);
@@ -618,11 +619,11 @@ function HuskerAssembly({
   useFrame((_, delta) => {
     if (running) {
       if (rollARef.current) rollARef.current.rotation.y += delta * 15;
-      if (rollBRef.current) rollBRef.current.rotation.y -= delta * 10.6;
+      if (rollBMeshRef.current) rollBMeshRef.current.rotation.y -= delta * 10.6;
     }
-    if (rollBRef.current) {
+    if (rollBGroupRef.current) {
       const visualOffset = 0.205 + (rollerGapMm - 0.5) * 0.095;
-      rollBRef.current.position.x = THREE.MathUtils.lerp(rollBRef.current.position.x, visualOffset, delta * 8);
+      rollBGroupRef.current.position.x = THREE.MathUtils.lerp(rollBGroupRef.current.position.x, visualOffset, delta * 8);
     }
     if (wheelRef.current) {
       wheelRef.current.rotation.z = -(rollerGapMm - 0.5) * Math.PI * 3;
@@ -672,26 +673,30 @@ function HuskerAssembly({
 
       {/* Internal twin counter-rotating 6-inch grooved rubber rollers */}
       <group position={[0.82, 1.24, 0.18]}>
-        <mesh ref={rollARef} position={[-0.16, 0, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.175, 0.175, 0.38, 28]} />
-          <meshStandardMaterial
-            color={RUBBER}
-            bumpMap={maps.rubberBump}
-            bumpScale={0.015}
-            roughness={0.78}
-            metalness={0.08}
-          />
-        </mesh>
-        <mesh ref={rollBRef} position={[0.23, 0, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.175, 0.175, 0.38, 28]} />
-          <meshStandardMaterial
-            color="#2c3236"
-            bumpMap={maps.rubberBump}
-            bumpScale={0.015}
-            roughness={0.78}
-            metalness={0.08}
-          />
-        </mesh>
+        <group position={[-0.16, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh ref={rollARef} castShadow>
+            <cylinderGeometry args={[0.175, 0.175, 0.38, 28]} />
+            <meshStandardMaterial
+              color={RUBBER}
+              bumpMap={maps.rubberBump}
+              bumpScale={0.015}
+              roughness={0.78}
+              metalness={0.08}
+            />
+          </mesh>
+        </group>
+        <group ref={rollBGroupRef} position={[0.23, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh ref={rollBMeshRef} castShadow>
+            <cylinderGeometry args={[0.175, 0.175, 0.38, 28]} />
+            <meshStandardMaterial
+              color="#2c3236"
+              bumpMap={maps.rubberBump}
+              bumpScale={0.015}
+              roughness={0.78}
+              metalness={0.08}
+            />
+          </mesh>
+        </group>
         <mesh position={[-0.16, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.052, 0.052, 0.45, 16]} />
           <meshStandardMaterial color={STEEL} roughness={0.22} metalness={0.9} />
@@ -1044,7 +1049,7 @@ function GraderAssembly({
   const runningGrader = !emergencyStop && motors.grader;
 
   useFrame(({ clock }, delta) => {
-    if (fanRef.current && runningFan) fanRef.current.rotation.y += delta * 24;
+    if (fanRef.current && runningFan) fanRef.current.rotation.z += delta * 24;
     if (sifterRef.current && runningGrader) {
       sifterRef.current.position.z = 0.24 + Math.sin(clock.elapsedTime * 22) * 0.018;
     }
@@ -1085,7 +1090,7 @@ function GraderAssembly({
           <cylinderGeometry args={[0.37, 0.37, 0.26, 24]} />
           <ShellMat shell={shell} color={TEAL_DARK} roughness={0.34} metalness={0.28} clearcoat={0.32} />
         </mesh>
-        <mesh ref={fanRef} rotation={[Math.PI / 2, 0, 0]}>
+        <mesh ref={fanRef}>
           <boxGeometry args={[0.54, 0.08, 0.14]} />
           <meshStandardMaterial color="#dce4e8" roughness={0.25} metalness={0.85} />
         </mesh>
