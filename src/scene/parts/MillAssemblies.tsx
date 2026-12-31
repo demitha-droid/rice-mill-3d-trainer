@@ -49,8 +49,14 @@ interface SharedMaps {
   grainWin: THREE.CanvasTexture;
 }
 
-/** Shared PBR material props for glossy powder-coated teal/white metal */
-function useShellProps(id: StageId) {
+interface ShellState {
+  isCutaway: boolean;
+  emissive: string;
+  emissiveIntensity: number;
+}
+
+/** Shared state for outer housing shells (solid PBR vs. true transparent X-Ray) */
+function useShellProps(id: StageId): ShellState {
   const viewStyle = useTrainerStore((s) => s.viewStyle);
   const selectedStage = useTrainerStore((s) => s.selectedStage);
   const mode = useTrainerStore((s) => s.mode);
@@ -59,12 +65,67 @@ function useShellProps(id: StageId) {
 
   return {
     isCutaway,
-    transparent: isCutaway,
-    opacity: isCutaway ? 0.22 : 1,
-    depthWrite: !isCutaway,
     emissive: isHighlighted ? '#0b9391' : '#000000',
     emissiveIntensity: isHighlighted ? 0.14 : 0,
   };
+}
+
+/**
+ * Switches cleanly between glossy opaque PBR (Solid) and a separate keyed
+ * transparent material (X-Ray) so Three.js always recompiles the WebGL shader.
+ */
+function ShellMat({
+  shell,
+  color,
+  bumpMap,
+  bumpScale,
+  roughness = 0.34,
+  metalness = 0.18,
+  clearcoat = 0.32,
+  clearcoatRoughness = 0.26,
+  emissive,
+  emissiveIntensity,
+}: {
+  shell: ShellState;
+  color: string;
+  bumpMap?: THREE.Texture;
+  bumpScale?: number;
+  roughness?: number;
+  metalness?: number;
+  clearcoat?: number;
+  clearcoatRoughness?: number;
+  emissive?: string;
+  emissiveIntensity?: number;
+}) {
+  if (shell.isCutaway) {
+    return (
+      <meshStandardMaterial
+        key="xray"
+        color={color}
+        transparent
+        opacity={0.14}
+        roughness={0.25}
+        metalness={0.1}
+        depthWrite={false}
+        emissive={emissive ?? shell.emissive}
+        emissiveIntensity={emissiveIntensity ?? 0.06}
+      />
+    );
+  }
+  return (
+    <meshPhysicalMaterial
+      key="solid"
+      color={color}
+      bumpMap={bumpMap}
+      bumpScale={bumpScale}
+      roughness={roughness}
+      metalness={metalness}
+      clearcoat={clearcoat}
+      clearcoatRoughness={clearcoatRoughness}
+      emissive={emissive ?? shell.emissive}
+      emissiveIntensity={emissiveIntensity ?? shell.emissiveIntensity}
+    />
+  );
 }
 
 /** Industrial spoked chrome handwheel with central hub nut and spinning black grip */
@@ -312,21 +373,12 @@ function IntakeAssembly({
       {/* Flared hopper funnel with rolled lip */}
       <mesh position={[2.24, 0.56, 0.1]} rotation={[0, Math.PI / 4, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.52, 0.17, 0.62, 4]} />
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.34}
-          metalness={0.18}
-          clearcoat={0.35}
-          clearcoatRoughness={0.28}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.34} metalness={0.18} clearcoat={0.35} clearcoatRoughness={0.28} />
       </mesh>
       {/* Rolled rim trim on hopper */}
       <mesh position={[2.24, 0.87, 0.1]} rotation={[Math.PI / 2, 0, 0]}>
         <boxGeometry args={[0.76, 0.76, 0.036]} />
-        <meshStandardMaterial color={TEAL_DARK} roughness={0.36} metalness={0.25} {...shell} />
+        <ShellMat shell={shell} color={TEAL_DARK} roughness={0.36} metalness={0.25} />
       </mesh>
 
       {/* Sliding feed gate handle & plate */}
@@ -337,27 +389,19 @@ function IntakeAssembly({
 
       {/* Beveled vertical bucket elevator shaft + flange ribs */}
       <mesh geometry={shaftGeo} position={[1.85, 1.72, -0.35]} castShadow receiveShadow>
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.34}
-          metalness={0.2}
-          clearcoat={0.32}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.34} metalness={0.2} clearcoat={0.32} />
       </mesh>
       {[0.75, 1.55, 2.35, 3.05].map((y) => (
         <mesh key={y} position={[1.85, y, -0.35]} castShadow>
           <boxGeometry args={[0.41, 0.032, 0.49]} />
-          <meshStandardMaterial color={TEAL_DARK} roughness={0.38} metalness={0.32} {...shell} />
+          <ShellMat shell={shell} color={TEAL_DARK} roughness={0.38} metalness={0.32} />
         </mesh>
       ))}
 
       {/* Elevator rounded head housing & motor */}
       <mesh position={[1.85, 3.3, -0.35]} rotation={[Math.PI / 2, 0, 0]} castShadow>
         <cylinderGeometry args={[0.25, 0.25, 0.42, 24]} />
-        <meshPhysicalMaterial color={TEAL_DARK} roughness={0.34} metalness={0.28} clearcoat={0.3} {...shell} />
+        <ShellMat shell={shell} color={TEAL_DARK} roughness={0.34} metalness={0.28} clearcoat={0.3} />
       </mesh>
       <FinnedMotor position={[1.52, 3.28, -0.35]} radius={0.12} length={0.28} />
 
@@ -451,35 +495,27 @@ function CleanerAssembly({
 
       {/* Tall white beveled destoner tower cabinet */}
       <mesh geometry={cabinetGeo} position={[0.94, 2.48, -0.45]} castShadow receiveShadow>
-        <meshPhysicalMaterial
-          color={OFFWHITE}
-          bumpMap={maps.coatBump}
-          bumpScale={0.003}
-          roughness={0.34}
-          metalness={0.1}
-          clearcoat={0.28}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={OFFWHITE} bumpMap={maps.coatBump} bumpScale={0.003} roughness={0.34} metalness={0.1} clearcoat={0.28} />
       </mesh>
       {/* Rear teal cyclone cylinder peeking behind cleaner (seen in Photo 2!) */}
       <mesh position={[1.38, 2.48, -0.78]} castShadow>
         <cylinderGeometry args={[0.26, 0.26, 1.15, 22]} />
-        <meshPhysicalMaterial color={OFFWHITE} roughness={0.36} metalness={0.15} clearcoat={0.22} {...shell} />
+        <ShellMat shell={shell} color={OFFWHITE} roughness={0.36} metalness={0.15} clearcoat={0.22} />
       </mesh>
       {/* Blue horizontal overhead duct (distinctive accent in Photo 2 background!) */}
       <mesh position={[-0.35, 3.06, -0.92]} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.14, 0.14, 2.3, 18]} />
-        <meshStandardMaterial color="#1f6ca6" roughness={0.36} metalness={0.32} {...shell} />
+        <ShellMat shell={shell} color="#1f6ca6" roughness={0.36} metalness={0.32} />
       </mesh>
 
       {/* Teal crown cap */}
       <mesh position={[0.94, 3.26, -0.45]} castShadow>
         <boxGeometry args={[0.96, 0.12, 0.8]} />
-        <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.2} clearcoat={0.3} {...shell} />
+        <ShellMat shell={shell} color={TEAL} roughness={0.34} metalness={0.2} clearcoat={0.3} />
       </mesh>
 
       {/* Twin vertical recessed sight-glass windows (exact match to Photo 2!) */}
-      {[-0.18, 0.18].map((dx) => (
+      {!shell.isCutaway && [-0.18, 0.18].map((dx) => (
         <group key={dx} position={[0.94 + dx, 2.18, -0.072]}>
           <mesh>
             <boxGeometry args={[0.2, 0.44, 0.025]} />
@@ -508,7 +544,7 @@ function CleanerAssembly({
       {/* Splitter distribution box directly over husker hopper */}
       <mesh position={[0.92, 1.98, 0.28]} castShadow>
         <boxGeometry args={[0.38, 0.26, 0.26]} />
-        <meshPhysicalMaterial color={OFFWHITE} roughness={0.36} metalness={0.14} clearcoat={0.25} {...shell} />
+        <ShellMat shell={shell} color={OFFWHITE} roughness={0.36} metalness={0.14} clearcoat={0.25} />
       </mesh>
       {/* Pipe clamp collar */}
       <mesh position={[0.92, 2.12, 0.28]}>
@@ -597,15 +633,7 @@ function HuskerAssembly({
     <StageWrapper id="husker" onSelect={onSelect}>
       {/* Teal curved inspection door on right side of white arch pedestal (exact match to Photo 2!) */}
       <mesh geometry={doorGeo} position={[0.92, 0.52, 0.61]} castShadow>
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.34}
-          metalness={0.18}
-          clearcoat={0.34}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.34} metalness={0.18} clearcoat={0.34} />
       </mesh>
       {/* Chrome latch handle on door */}
       <mesh position={[0.92, 0.7, 0.655]} castShadow>
@@ -619,15 +647,7 @@ function HuskerAssembly({
 
       {/* Bold white cast-iron rounded husker chamber */}
       <mesh geometry={housingGeo} position={[0.92, 1.24, 0.18]} castShadow receiveShadow>
-        <meshPhysicalMaterial
-          color={OFFWHITE}
-          bumpMap={maps.coatBump}
-          bumpScale={0.003}
-          roughness={0.36}
-          metalness={0.14}
-          clearcoat={0.26}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={OFFWHITE} bumpMap={maps.coatBump} bumpScale={0.003} roughness={0.36} metalness={0.14} clearcoat={0.26} />
       </mesh>
 
       {/* Hex bolts around cast-iron flange */}
@@ -643,19 +663,11 @@ function HuskerAssembly({
       {/* Wide flared trapezoidal teal hopper sitting directly on top (exact silhouette from Photo 2!) */}
       <mesh position={[0.92, 1.72, 0.2]} rotation={[0, Math.PI / 4, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.58, 0.24, 0.34, 4]} />
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.32}
-          metalness={0.18}
-          clearcoat={0.38}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.32} metalness={0.18} clearcoat={0.38} />
       </mesh>
       <mesh position={[0.92, 1.89, 0.2]} rotation={[Math.PI / 2, 0, 0]}>
         <boxGeometry args={[0.84, 0.84, 0.032]} />
-        <meshStandardMaterial color={TEAL_DARK} roughness={0.34} metalness={0.26} {...shell} />
+        <ShellMat shell={shell} color={TEAL_DARK} roughness={0.34} metalness={0.26} />
       </mesh>
 
       {/* Internal twin counter-rotating 6-inch grooved rubber rollers */}
@@ -712,15 +724,7 @@ function HuskerAssembly({
         rotation={[0, 0, 0.42]}
         castShadow
       >
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.34}
-          metalness={0.2}
-          clearcoat={0.34}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.34} metalness={0.2} clearcoat={0.34} />
       </mesh>
 
       {/* Green corrugated flexible suction hose curving up behind husker (Photo 2!) */}
@@ -731,7 +735,7 @@ function HuskerAssembly({
       {/* Husk exhaust duct */}
       <mesh position={[1.48, 0.78, -0.25]} rotation={[0, 0, -0.35]} castShadow>
         <cylinderGeometry args={[0.12, 0.145, 0.92, 18]} />
-        <meshPhysicalMaterial color={TEAL_DARK} roughness={0.36} metalness={0.28} clearcoat={0.28} {...shell} />
+        <ShellMat shell={shell} color={TEAL_DARK} roughness={0.36} metalness={0.28} clearcoat={0.28} />
       </mesh>
 
       {/* 4 kW finned motor */}
@@ -785,21 +789,13 @@ function SeparatorAssembly({
       {/* Double bucket elevator rear column */}
       <mesh position={[0.12, 1.92, -0.58]} castShadow receiveShadow>
         <boxGeometry args={[0.42, 2.82, 0.34]} />
-        <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.2} clearcoat={0.32} {...shell} />
+        <ShellMat shell={shell} color={TEAL} roughness={0.34} metalness={0.2} clearcoat={0.32} />
       </mesh>
 
       {/* Angled white reciprocating separator box */}
       <group ref={trayRef} position={[-0.84, 1.88, 0.22]} rotation={[0.16, 0, 0.24]}>
         <mesh geometry={trayGeo} castShadow receiveShadow>
-          <meshPhysicalMaterial
-            color={OFFWHITE}
-            bumpMap={maps.coatBump}
-            bumpScale={0.003}
-            roughness={0.34}
-            metalness={0.1}
-            clearcoat={0.28}
-            {...shell}
-          />
+          <ShellMat shell={shell} color={OFFWHITE} bumpMap={maps.coatBump} bumpScale={0.003} roughness={0.34} metalness={0.1} clearcoat={0.28} />
         </mesh>
 
         {/* Internal staggered brass divider channels */}
@@ -811,7 +807,7 @@ function SeparatorAssembly({
         ))}
 
         {/* Twin recessed viewing windows showing textured golden paddy grain! */}
-        {[-0.36, 0.22].map((dx) => (
+        {!shell.isCutaway && [-0.36, 0.22].map((dx) => (
           <group key={dx} position={[dx, 0.11, 0.335]}>
             <mesh>
               <boxGeometry args={[0.45, 0.26, 0.024]} />
@@ -924,15 +920,7 @@ function WhitenerAssembly({
       {/* Horizontal white shoulder lip with mounted hex bolts (exact close-up detail from Photo 1!) */}
       <mesh position={[-0.95, 0.84, 0.2]} castShadow receiveShadow>
         <boxGeometry args={[1.66, 0.09, 0.88]} />
-        <meshPhysicalMaterial
-          color={OFFWHITE}
-          bumpMap={maps.coatBump}
-          bumpScale={0.003}
-          roughness={0.34}
-          metalness={0.1}
-          clearcoat={0.28}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={OFFWHITE} bumpMap={maps.coatBump} bumpScale={0.003} roughness={0.34} metalness={0.1} clearcoat={0.28} />
       </mesh>
       <HexBolt position={[-0.79, 0.9, 0.59]} rotation={[0, 0, 0]} scale={1.15} />
       <HexBolt position={[-0.31, 0.9, 0.59]} rotation={[0, 0, 0]} scale={1.15} />
@@ -940,32 +928,12 @@ function WhitenerAssembly({
       {/* Curved cylindrical teal milling drum housing wrapping the emery chamber */}
       <mesh position={[-0.95, 0.46, 0.18]} rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
         <cylinderGeometry args={[0.41, 0.41, 1.62, 28]} />
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.32}
-          metalness={0.18}
-          clearcoat={0.36}
-          transparent={shell.transparent}
-          opacity={shell.opacity}
-          depthWrite={shell.depthWrite}
-          emissive={overloadEmissive}
-          emissiveIntensity={overloadIntensity}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.32} metalness={0.18} clearcoat={0.36} emissive={overloadEmissive} emissiveIntensity={overloadIntensity} />
       </mesh>
 
       {/* Hinged front oval-rounded teal service door + chrome T-handle latch (Photo 2!) */}
       <mesh geometry={frontDoorGeo} position={[-1.08, 0.44, 0.6]} castShadow>
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.32}
-          metalness={0.2}
-          clearcoat={0.38}
-          {...shell}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.32} metalness={0.2} clearcoat={0.38} />
       </mesh>
       <mesh position={[-0.98, 0.46, 0.64]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.025, 0.028, 0.055, 14]} />
@@ -978,19 +946,7 @@ function WhitenerAssembly({
 
       {/* Upper teal angled feed hood (exact mount of Photo 1 brass nameplate!) */}
       <mesh geometry={upperHoodGeo} position={[-0.95, 1.12, 0.18]} castShadow receiveShadow>
-        <meshPhysicalMaterial
-          color={TEAL}
-          bumpMap={maps.coatBump}
-          bumpScale={0.004}
-          roughness={0.32}
-          metalness={0.18}
-          clearcoat={0.38}
-          transparent={shell.transparent}
-          opacity={shell.opacity}
-          depthWrite={shell.depthWrite}
-          emissive={overloadEmissive}
-          emissiveIntensity={overloadIntensity}
-        />
+        <ShellMat shell={shell} color={TEAL} bumpMap={maps.coatBump} bumpScale={0.004} roughness={0.32} metalness={0.18} clearcoat={0.38} emissive={overloadEmissive} emissiveIntensity={overloadIntensity} />
       </mesh>
 
       {/* Brushed brass white-label nameplate (beveled metallic plate!) */}
@@ -1099,15 +1055,7 @@ function GraderAssembly({
       {/* Compact grader sifter box */}
       <group ref={sifterRef} position={[-2.18, 0.62, 0.24]}>
         <mesh geometry={sifterGeo} castShadow receiveShadow>
-          <meshPhysicalMaterial
-            color={OFFWHITE}
-            bumpMap={maps.coatBump}
-            bumpScale={0.003}
-            roughness={0.34}
-            metalness={0.12}
-            clearcoat={0.28}
-            {...shell}
-          />
+          <ShellMat shell={shell} color={OFFWHITE} bumpMap={maps.coatBump} bumpScale={0.003} roughness={0.34} metalness={0.12} clearcoat={0.28} />
         </mesh>
         <mesh position={[0, 0.04, 0]} rotation={[0.15, 0, 0]}>
           <boxGeometry args={[0.62, 0.03, 0.56]} />
@@ -1135,7 +1083,7 @@ function GraderAssembly({
       <group position={[-2.05, 1.56, -0.58]}>
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
           <cylinderGeometry args={[0.37, 0.37, 0.26, 24]} />
-          <meshPhysicalMaterial color={TEAL_DARK} roughness={0.34} metalness={0.28} clearcoat={0.32} {...shell} />
+          <ShellMat shell={shell} color={TEAL_DARK} roughness={0.34} metalness={0.28} clearcoat={0.32} />
         </mesh>
         <mesh ref={fanRef} rotation={[Math.PI / 2, 0, 0]}>
           <boxGeometry args={[0.54, 0.08, 0.14]} />
@@ -1145,14 +1093,14 @@ function GraderAssembly({
 
       {/* Curved duct pipe into cyclone */}
       <mesh geometry={ductPipeGeo} castShadow>
-        <meshStandardMaterial color="#4e8c92" roughness={0.36} metalness={0.5} {...shell} />
+        <ShellMat shell={shell} color="#4e8c92" roughness={0.36} metalness={0.5} />
       </mesh>
 
       {/* Cyclone bran collector cone with flange collars */}
       <group position={[-2.62, 1.85, -0.58]}>
         <mesh position={[0, 0.38, 0]} castShadow>
           <cylinderGeometry args={[0.33, 0.33, 0.56, 24]} />
-          <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.22} clearcoat={0.34} {...shell} />
+          <ShellMat shell={shell} color={TEAL} roughness={0.34} metalness={0.22} clearcoat={0.34} />
         </mesh>
         <mesh position={[0, 0.1, 0]}>
           <cylinderGeometry args={[0.37, 0.37, 0.036, 24]} />
@@ -1160,7 +1108,7 @@ function GraderAssembly({
         </mesh>
         <mesh position={[0, -0.34, 0]} castShadow>
           <cylinderGeometry args={[0.33, 0.095, 0.88, 24]} />
-          <meshPhysicalMaterial color={TEAL} roughness={0.34} metalness={0.22} clearcoat={0.34} {...shell} />
+          <ShellMat shell={shell} color={TEAL} roughness={0.34} metalness={0.22} clearcoat={0.34} />
         </mesh>
         <mesh position={[0, 0.86, 0]} castShadow>
           <cylinderGeometry args={[0.115, 0.115, 0.44, 18]} />
@@ -1303,6 +1251,12 @@ export function ControlPanel3D() {
 
 /** Complete white-label Super 1000 digital twin */
 export function RiceMillAssemblies({ onSelectStage }: { onSelectStage: (id: StageId) => void }) {
+  const viewStyle = useTrainerStore((s) => s.viewStyle);
+  const pedestalShell: ShellState = {
+    isCutaway: viewStyle === 'cutaway',
+    emissive: '#000000',
+    emissiveIntensity: 0,
+  };
   const maps = useMemo<SharedMaps>(
     () => ({
       coatBump: createPowderCoatBump(),
@@ -1321,7 +1275,8 @@ export function RiceMillAssemblies({ onSelectStage }: { onSelectStage: (id: Stag
   return (
     <group>
       <mesh geometry={pedestalGeo} position={[0.62, 0, 0.14]} castShadow receiveShadow>
-        <meshPhysicalMaterial
+        <ShellMat
+          shell={pedestalShell}
           color={OFFWHITE}
           bumpMap={maps.coatBump}
           bumpScale={0.003}

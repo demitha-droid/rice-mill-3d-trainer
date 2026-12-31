@@ -96,17 +96,17 @@ jobs:
           name: super1000-rice-mill-trainer-apk
           path: super1000-rice-mill-trainer.apk
 
-      - name: Publish GitHub Release v1.0.2
+      - name: Publish GitHub Release v1.0.3
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: Super 1000 3D Rice Mill Trainer v1.0.2 (Realistic 3D Upgrade)
+          tag_name: v1.0.3
+          name: Super 1000 3D Rice Mill Trainer v1.0.3 (X-Ray Fix)
           body: |
-            Major **3D realism upgrade** (`v1.0.2`):
-            - Procedural offline HDRI softbox reflections + ACES Filmic tone mapping
-            - Sculpted white arched steel base pedestal, beveled teal drum & service doors with chrome latches
-            - Real coiled helical blue tension spring, spoked chrome handwheels, twin bent polished stainless-steel chutes
-            - Green corrugated flexible suction hose, finned 3-phase electric motors, hex bolts, safety decals & corrugated mill shed wall
-            - Live glowing 7-segment LED ammeters on the 3D control console
+            Fixes **X-Ray mode** (`v1.0.3`) so toggling between **Solid** and **X-Ray** cleanly recompiles every outer housing shader into crisp translucent ghost glass (`opacity: 0.14`, `depthWrite: false`), revealing:
+            - Moving belt & yellow bucket cups inside the Elevator
+            - Oscillating sieve & amber stone deck inside the Destoner
+            - Counter-rotating grooved rubber rollers inside the Husker
+            - Staggered brass divider channels inside the Gravity Separator
+            - Spinning emery roll, slotted steel screen & jet-air stream inside the Whitener
             - Properly **signed Release APK** (`v2 + v3`, non-debuggable, `targetSdkVersion 35`, `hardwareAccelerated=true`).
           files: super1000-rice-mill-trainer.apk
