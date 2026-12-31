@@ -96,17 +96,14 @@ jobs:
           name: super1000-rice-mill-trainer-apk
           path: super1000-rice-mill-trainer.apk
 
-      - name: Publish GitHub Release v1.0.3
+      - name: Publish GitHub Release v1.0.4
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.3
-          name: Super 1000 3D Rice Mill Trainer v1.0.3 (X-Ray Fix)
+          tag_name: v1.0.4
+          name: Super 1000 3D Rice Mill Trainer v1.0.4 (X-Ray & Roller Fix)
           body: |
-            Fixes **X-Ray mode** (`v1.0.3`) so toggling between **Solid** and **X-Ray** cleanly recompiles every outer housing shader into crisp translucent ghost glass (`opacity: 0.14`, `depthWrite: false`), revealing:
-            - Moving belt & yellow bucket cups inside the Elevator
-            - Oscillating sieve & amber stone deck inside the Destoner
-            - Counter-rotating grooved rubber rollers inside the Husker
-            - Staggered brass divider channels inside the Gravity Separator
-            - Spinning emery roll, slotted steel screen & jet-air stream inside the Whitener
+            Fixes **X-Ray mode** (`v1.0.4`) and **internal roller rotation axes**:
+            - Every outer housing (including arched white pedestal) cleanly swaps into transparent ghost glass (`opacity: 0.14`, `depthWrite: false`) in X-Ray mode.
+            - Fixed spin axis (`rotation.y`) on the **Whitener emery roller**, **Husker twin rubber rollers**, and **TF32A centrifugal fan** so every cylinder spins true around its shaft.
             - Properly **signed Release APK** (`v2 + v3`, non-debuggable, `targetSdkVersion 35`, `hardwareAccelerated=true`).
           files: super1000-rice-mill-trainer.apk

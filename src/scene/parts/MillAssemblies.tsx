@@ -617,8 +617,8 @@ function HuskerAssembly({
 
   useFrame((_, delta) => {
     if (running) {
-      if (rollARef.current) rollARef.current.rotation.z += delta * 15;
-      if (rollBRef.current) rollBRef.current.rotation.z -= delta * 10.6;
+      if (rollARef.current) rollARef.current.rotation.y += delta * 15;
+      if (rollBRef.current) rollBRef.current.rotation.y -= delta * 10.6;
     }
     if (rollBRef.current) {
       const visualOffset = 0.205 + (rollerGapMm - 0.5) * 0.095;
@@ -899,7 +899,7 @@ function WhitenerAssembly({
 
   useFrame(({ clock }, delta) => {
     if (emeryRef.current && running) {
-      emeryRef.current.rotation.z -= delta * 20;
+      emeryRef.current.rotation.y -= delta * 20;
     }
     if (airRef.current) {
       const pulse = running
@@ -1044,7 +1044,7 @@ function GraderAssembly({
   const runningGrader = !emergencyStop && motors.grader;
 
   useFrame(({ clock }, delta) => {
-    if (fanRef.current && runningFan) fanRef.current.rotation.z += delta * 24;
+    if (fanRef.current && runningFan) fanRef.current.rotation.y += delta * 24;
     if (sifterRef.current && runningGrader) {
       sifterRef.current.position.z = 0.24 + Math.sin(clock.elapsedTime * 22) * 0.018;
     }
