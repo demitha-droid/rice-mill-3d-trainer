@@ -56,6 +56,7 @@ interface TrainerState extends PersistedData {
   viewStyle: ViewStyle;
   showFlow: boolean;
   showPins: boolean;
+  autoRotate: boolean;
   sheetState: 'collapsed' | 'half' | 'expanded';
   selectedStage: StageId | null;
   cameraResetSeq: number;
@@ -81,6 +82,7 @@ interface TrainerState extends PersistedData {
   setViewStyle: (style: ViewStyle) => void;
   toggleFlow: () => void;
   togglePins: () => void;
+  toggleAutoRotate: () => void;
   setSheetState: (state: 'collapsed' | 'half' | 'expanded') => void;
   selectStage: (stage: StageId | null) => void;
   triggerCameraReset: () => void;
@@ -118,6 +120,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => ({
   viewStyle: 'solid',
   showFlow: true,
   showPins: true,
+  autoRotate: false,
   sheetState: 'half',
   selectedStage: null,
   cameraResetSeq: 0,
@@ -155,9 +158,10 @@ export const useTrainerStore = create<TrainerState>((set, get) => ({
   setViewStyle: (viewStyle) => set({ viewStyle }),
   toggleFlow: () => set((s) => ({ showFlow: !s.showFlow })),
   togglePins: () => set((s) => ({ showPins: !s.showPins })),
+  toggleAutoRotate: () => set((s) => ({ autoRotate: !s.autoRotate })),
   setSheetState: (sheetState) => set({ sheetState }),
-  selectStage: (selectedStage) => set({ selectedStage }),
-  triggerCameraReset: () => set((s) => ({ cameraResetSeq: s.cameraResetSeq + 1, selectedStage: null })),
+  selectStage: (selectedStage) => set({ selectedStage, autoRotate: false }),
+  triggerCameraReset: () => set((s) => ({ cameraResetSeq: s.cameraResetSeq + 1, selectedStage: null, autoRotate: false })),
 
   toggleMotor: (key) =>
     set((s) => {

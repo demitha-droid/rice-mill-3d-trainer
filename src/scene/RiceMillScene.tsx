@@ -1,6 +1,6 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Component, type ReactNode, useEffect, useRef } from 'react';
+import { Component, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { STAGES } from '../data/machineSpec';
@@ -11,38 +11,75 @@ import { RiceMillAssemblies } from './parts/MillAssemblies';
 import { WorkshopEnvironment } from './WorkshopEnvironment';
 
 function getHomeCamera(width: number, height: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  const aspect = Math.max(0.4, width / Math.max(1, height));
   const portrait = height > width;
   if (portrait) {
-    // Portrait Android phone: pull back & lower target so full mill sits neatly above bottom sheet
+    const zDist = Math.max(16.8, 3.25 / (Math.tan((19 * Math.PI) / 180) * aspect));
     return {
-      pos: new THREE.Vector3(1.6, 2.75, 13.4),
-      target: new THREE.Vector3(0.0, 0.25, 0.0),
+      pos: new THREE.Vector3(1.8, 2.2, Math.min(22, zDist)),
+      target: new THREE.Vector3(-0.05, -1.25, 0.0),
     };
   }
-  // Desktop / tablet landscape: shift target right so full mill + Pin 1 stay clear of right side drawer
   return {
-    pos: new THREE.Vector3(3.4, 2.8, 9.2),
-    target: new THREE.Vector3(1.0, 1.35, 0.0),
+    pos: new THREE.Vector3(2.9, 2.75, 10.6),
+    target: new THREE.Vector3(1.35, 1.35, 0.0),
   };
 }
 
-/** Smoothly animates OrbitControls camera when user picks a stage or resets view */
+/**
+ * OrbitControls wrapper engineered for smooth 1-finger Android touch rotation,
+ * 2-finger pinch-zoom/pan, optional auto-rotate, and zero unwanted snap-back.
+ */
 function CameraRig() {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const selectedStage = useTrainerStore((s) => s.selectedStage);
   const mode = useTrainerStore((s) => s.mode);
   const viewStyle = useTrainerStore((s) => s.viewStyle);
+  const autoRotate = useTrainerStore((s) => s.autoRotate);
   const cameraResetSeq = useTrainerStore((s) => s.cameraResetSeq);
-  const { camera, size } = useThree();
+  const { camera, size, gl } = useThree();
 
-  const initialHome = getHomeCamera(size.width, size.height);
-  const desiredPos = useRef(initialHome.pos.clone());
-  const desiredTarget = useRef(initialHome.target.clone());
+  const desiredPos = useRef(new THREE.Vector3());
+  const desiredTarget = useRef(new THREE.Vector3());
   const isAnimating = useRef(false);
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const prevViewStyle = useRef(viewStyle);
+  const mounted = useRef(false);
 
+  // Initialize camera & target ONCE on mount (never pass inline target={[...]}!)
   useEffect(() => {
-    const home = getHomeCamera(size.width, size.height);
-    if (viewStyle === 'exploded') {
+    if (mounted.current || !controlsRef.current) return;
+    mounted.current = true;
+    const home = getHomeCamera(sizeRef.current.width, sizeRef.current.height);
+    camera.position.copy(home.pos);
+    controlsRef.current.target.copy(home.target);
+    controlsRef.current.update();
+  }, [camera]);
+
+  // Immediately yield camera control on ANY user touch, drag, or wheel event
+  useEffect(() => {
+    const dom = gl.domElement;
+    const cancelAnim = () => {
+      isAnimating.current = false;
+    };
+    dom.addEventListener('pointerdown', cancelAnim, { passive: true });
+    dom.addEventListener('touchstart', cancelAnim, { passive: true });
+    dom.addEventListener('wheel', cancelAnim, { passive: true });
+    return () => {
+      dom.removeEventListener('pointerdown', cancelAnim);
+      dom.removeEventListener('touchstart', cancelAnim);
+      dom.removeEventListener('wheel', cancelAnim);
+    };
+  }, [gl]);
+
+  // Only animate camera when entering exploded mode or picking a specific stage
+  useEffect(() => {
+    const enteredExploded = viewStyle === 'exploded' && prevViewStyle.current !== 'exploded';
+    prevViewStyle.current = viewStyle;
+
+    if (enteredExploded) {
+      const home = getHomeCamera(sizeRef.current.width, sizeRef.current.height);
       desiredPos.current.set(home.pos.x, home.pos.y + 0.45, home.pos.z + 1.8);
       desiredTarget.current.copy(home.target);
       isAnimating.current = true;
@@ -57,42 +94,54 @@ function CameraRig() {
         isAnimating.current = true;
       }
     }
-  }, [selectedStage, mode, viewStyle, size.width, size.height]);
+  }, [selectedStage, mode, viewStyle]);
 
   useEffect(() => {
     if (cameraResetSeq > 0) {
-      const home = getHomeCamera(size.width, size.height);
+      const home = getHomeCamera(sizeRef.current.width, sizeRef.current.height);
       desiredPos.current.copy(home.pos);
       desiredTarget.current.copy(home.target);
       isAnimating.current = true;
     }
-  }, [cameraResetSeq, size.width, size.height]);
+  }, [cameraResetSeq]);
 
   useFrame((_, delta) => {
-    if (!isAnimating.current || !controlsRef.current) return;
-    const step = Math.min(1, delta * 4.5);
-    camera.position.lerp(desiredPos.current, step);
-    controlsRef.current.target.lerp(desiredTarget.current, step);
-    controlsRef.current.update();
-
-    if (
-      camera.position.distanceTo(desiredPos.current) < 0.04 &&
-      controlsRef.current.target.distanceTo(desiredTarget.current) < 0.04
-    ) {
-      isAnimating.current = false;
+    if (!controlsRef.current) return;
+    if (isAnimating.current) {
+      const step = Math.min(1, delta * 4.5);
+      camera.position.lerp(desiredPos.current, step);
+      controlsRef.current.target.lerp(desiredTarget.current, step);
+      if (
+        camera.position.distanceTo(desiredPos.current) < 0.04 &&
+        controlsRef.current.target.distanceTo(desiredTarget.current) < 0.04
+      ) {
+        isAnimating.current = false;
+      }
     }
+    controlsRef.current.update();
   });
 
   return (
     <OrbitControls
       ref={controlsRef}
       makeDefault
+      enableRotate
+      enableZoom
+      enablePan
       enableDamping
       dampingFactor={0.08}
+      rotateSpeed={0.9}
+      zoomSpeed={0.95}
+      panSpeed={0.8}
+      autoRotate={autoRotate}
+      autoRotateSpeed={1.8}
       minDistance={1.9}
       maxDistance={26}
       maxPolarAngle={Math.PI * 0.485}
-      target={[initialHome.target.x, initialHome.target.y, initialHome.target.z]}
+      touches={{
+        ONE: THREE.TOUCH.ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
+      }}
       onStart={() => {
         isAnimating.current = false;
       }}
@@ -154,10 +203,19 @@ export function RiceMillScene() {
     }
   };
 
-  const startCam = getHomeCamera(
-    typeof window !== 'undefined' ? window.innerWidth : 1280,
-    typeof window !== 'undefined' ? window.innerHeight : 720
-  );
+  // Compute initial camera ONCE so re-renders never reset user orbit angle
+  const initialCamera = useMemo(() => {
+    const startCam = getHomeCamera(
+      typeof window !== 'undefined' ? window.innerWidth : 1280,
+      typeof window !== 'undefined' ? window.innerHeight : 720
+    );
+    return {
+      position: [startCam.pos.x, startCam.pos.y, startCam.pos.z] as [number, number, number],
+      fov: 38,
+      near: 0.1,
+      far: 60,
+    };
+  }, []);
 
   return (
     <SceneErrorBoundary>
@@ -165,12 +223,7 @@ export function RiceMillScene() {
         <Canvas
           shadows
           dpr={[1, 1.75]}
-          camera={{
-            position: [startCam.pos.x, startCam.pos.y, startCam.pos.z],
-            fov: 38,
-            near: 0.1,
-            far: 60,
-          }}
+          camera={initialCamera}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',

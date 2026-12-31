@@ -96,14 +96,16 @@ jobs:
           name: super1000-rice-mill-trainer-apk
           path: super1000-rice-mill-trainer.apk
 
-      - name: Publish GitHub Release v1.0.5
+      - name: Publish GitHub Release v1.0.6
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.5
-          name: Super 1000 3D Rice Mill Trainer v1.0.5 (Verified X-Ray)
+          tag_name: v1.0.6
+          name: Super 1000 3D Rice Mill Trainer v1.0.6 (Rotation Fix)
           body: |
-            Verified **X-Ray mode** (`v1.0.5`):
-            - All 28 outer shells (including arched white pedestal) cleanly swap to translucent ghost glass (`opacity: 0.14`, `depthWrite: false`).
-            - Nested fixed-orientation parent groups keep the **emery roller**, **twin rubber husker rollers**, and **TF32A centrifugal fan** spinning true on their shafts with zero tumbling.
+            Fixes **3D model rotation on Android touch & desktop mouse** (`v1.0.6`):
+            - Removed inline `OrbitControls` `target` array that reset camera orbit on re-render.
+            - Added `e.delta > 6` drag guard on 3D stage taps so dragging across the machine never snaps back to a stage camera.
+            - Added explicit Android touch bindings (`ONE: ROTATE`, `TWO: DOLLY_PAN`), immediate animation cancellation on `pointerdown`/`touchstart`/`wheel`, and stopped resizes from hijacking camera angle.
+            - Added a **1-tap 360° Auto-Rotate button** in the top 3D toolbar.
             - Properly **signed Release APK** (`v2 + v3`, non-debuggable, `targetSdkVersion 35`, `hardwareAccelerated=true`).
           files: super1000-rice-mill-trainer.apk

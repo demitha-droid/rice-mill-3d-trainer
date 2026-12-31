@@ -1,4 +1,4 @@
-import { Box, Eye, Hash, Layers, RotateCcw, Wind } from 'lucide-react';
+import { Box, Eye, Hash, Layers, Orbit, RotateCcw, Wind } from 'lucide-react';
 import { t, UI } from '../data/i18n';
 import { useTrainerStore } from '../store/useTrainerStore';
 import type { ViewStyle } from '../types';
@@ -11,6 +11,8 @@ export function ViewToolbar() {
   const toggleFlow = useTrainerStore((s) => s.toggleFlow);
   const showPins = useTrainerStore((s) => s.showPins);
   const togglePins = useTrainerStore((s) => s.togglePins);
+  const autoRotate = useTrainerStore((s) => s.autoRotate);
+  const toggleAutoRotate = useTrainerStore((s) => s.toggleAutoRotate);
   const triggerCameraReset = useTrainerStore((s) => s.triggerCameraReset);
 
   const views: Array<{ id: ViewStyle; icon: React.ReactNode; label: string }> = [
@@ -42,6 +44,7 @@ export function ViewToolbar() {
         className={`icon-pill-btn ${showFlow ? 'active' : ''}`}
         onClick={toggleFlow}
         title={t(UI.views.flow, locale)}
+        aria-label={t(UI.views.flow, locale)}
       >
         <Wind size={15} />
       </button>
@@ -52,8 +55,20 @@ export function ViewToolbar() {
         className={`icon-pill-btn ${showPins ? 'active' : ''}`}
         onClick={togglePins}
         title={t(UI.views.pins, locale)}
+        aria-label={t(UI.views.pins, locale)}
       >
         <Hash size={15} />
+      </button>
+
+      <button
+        type="button"
+        id="toggle-autorotate"
+        className={`icon-pill-btn ${autoRotate ? 'active' : ''}`}
+        onClick={toggleAutoRotate}
+        title="Auto-Rotate 360°"
+        aria-label="Auto-Rotate 360°"
+      >
+        <Orbit size={15} />
       </button>
 
       <button
@@ -62,6 +77,7 @@ export function ViewToolbar() {
         className="icon-pill-btn"
         onClick={triggerCameraReset}
         title={t(UI.views.resetCam, locale)}
+        aria-label={t(UI.views.resetCam, locale)}
       >
         <RotateCcw size={15} />
       </button>

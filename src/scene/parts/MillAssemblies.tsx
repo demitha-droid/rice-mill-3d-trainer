@@ -274,6 +274,8 @@ function StageWrapper({ id, children, onSelect }: StageWrapperProps) {
   });
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    // Ignore pointer releases that were actually drag-rotations (touch or mouse)
+    if (e.delta > 6) return;
     e.stopPropagation();
     onSelect(id);
   };
